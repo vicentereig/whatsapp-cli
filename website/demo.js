@@ -1,4 +1,4 @@
-/* whatsapp-cli · live demo terminal
+/* whatsapp-cli · terminal demo
  * Scripted replay — not a live WhatsApp connection. See the caption under the
  * terminal for what each tab actually represents.
  */
@@ -40,7 +40,7 @@
     "  SELECT COUNT(*) FROM messages",
     "  WHERE media_type != '' AND local_path IS NULL;",
     "  212 messages reference media not yet downloaded.",
-    "  Run `whatsapp-cli media download` to fetch them.",
+    "  Fetch each with whatsapp-cli media download --message-id ID.",
   ];
 
   const TRANSCRIPTS = { sync: SYNC_LINES, agent: AGENT_LINES };
@@ -48,28 +48,21 @@
 
   /* ---------- Typewriter ---------- */
 
-  function typeInto(codeEl, lines, done) {
+  function typeInto(codeEl, lines) {
+    if (reducedMotion) {
+      codeEl.textContent = lines.join("\n");
+      return;
+    }
+
     const caret = document.createElement("span");
     caret.className = "terminal__caret";
     caret.setAttribute("aria-hidden", "true");
-    codeEl.textContent = "";
-    codeEl.appendChild(caret);
-
-    if (reducedMotion) {
-      codeEl.textContent = lines.join("\n");
-      codeEl.appendChild(caret);
-      if (done) done();
-      return;
-    }
 
     let line = 0;
     let char = 0;
 
     function step() {
-      if (line >= lines.length) {
-        if (done) done();
-        return;
-      }
+      if (line >= lines.length) return;
       const current = lines[line];
       if (char <= current.length) {
         const soFar = lines.slice(0, line).concat(current.slice(0, char)).join("\n");
@@ -94,21 +87,19 @@
     typeInto(codeEl, TRANSCRIPTS[name]);
   }
 
-  /* ---------- Tabs (ARIA tabs pattern, crossfade content) ---------- */
+  /* ---------- Tabs ---------- */
 
-  const tabs = Array.from(document.querySelectorAll(".terminal__tab"));
-  const panels = Array.from(document.querySelectorAll(".terminal__panel"));
+  const tabs = Array.from(document.querySelectorAll("[data-tab]"));
+  const panels = Array.from(document.querySelectorAll("[data-panel]"));
 
   function activate(name) {
     tabs.forEach((tab) => {
       const isActive = tab.dataset.tab === name;
-      tab.classList.toggle("is-active", isActive);
       tab.setAttribute("aria-selected", String(isActive));
       tab.tabIndex = isActive ? 0 : -1;
     });
     panels.forEach((panel) => {
       const isActive = panel.dataset.panel === name;
-      panel.classList.toggle("is-active", isActive);
       panel.hidden = !isActive;
     });
     ensureTyped(name);
@@ -143,38 +134,25 @@
 
   /* ---------- Copy to clipboard ---------- */
 
+  const status = document.getElementById("copy-status");
   document.querySelectorAll(".copy-btn").forEach((btn) => {
+    const target = document.getElementById(btn.dataset.copyTarget);
+    let reset;
     btn.addEventListener("click", async () => {
-      const targetId = btn.dataset.copyTarget;
-      const target = document.getElementById(targetId);
-      if (!target) return;
+      clearTimeout(reset);
       try {
-        await navigator.clipboard.writeText(target.textContent.trim());
+        await navigator.clipboard.writeText(target.textContent);
+        btn.textContent = "Copied";
+        status.textContent = "Copied " + target.textContent;
       } catch {
-        /* Clipboard API unavailable (e.g. insecure context) — fail silently, label doesn't change. */
-        return;
+        window.getSelection().selectAllChildren(target);
+        btn.textContent = "Selected";
+        status.textContent = "Command selected. Use your device’s copy shortcut.";
       }
-      const label = btn.querySelector(".copy-btn__label");
-      const original = label.textContent;
-      btn.dataset.state = "copied";
-      label.textContent = "Copied";
-      setTimeout(() => {
-        delete btn.dataset.state;
-        label.textContent = original;
+      reset = setTimeout(() => {
+        btn.textContent = "Copy";
+        status.textContent = "";
       }, 2500);
     });
   });
-
-  /* ---------- Sticky CTA reveal ---------- */
-
-  const stickyCta = document.querySelector("[data-sticky-cta]");
-  const revealTrigger = document.querySelector("#commands");
-  if (stickyCta && revealTrigger) {
-    const io = new IntersectionObserver((entries) => {
-      entries.forEach((entry) => {
-        stickyCta.classList.toggle("is-visible", entry.boundingClientRect.top < 0 || entry.isIntersecting);
-      });
-    }, { threshold: 0 });
-    io.observe(revealTrigger);
-  }
 })();

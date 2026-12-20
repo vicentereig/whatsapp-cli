@@ -2,127 +2,125 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>whatsapp-cli — WhatsApp, on the command line</title>
-  <meta name="description" content="A command-line tool for WhatsApp. Every command returns JSON. Sync once to a local SQLite store, then search, send, and script against it.">
-
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23193324'/%3E%3Ctext x='16' y='23' text-anchor='middle' font-family='Georgia,serif' font-weight='700' font-size='20' fill='%23e8f0ea'%3E%3E%3C/text%3E%3C/svg%3E">
-
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600&family=IBM+Plex+Sans:wght@400;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-
-  <link rel="stylesheet" href="tokens.css">
-  <link rel="stylesheet" href="style.css">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>whatsapp-cli — An unofficial WhatsApp client</title>
+  <meta name="description" content="Send messages from your terminal. Sync your WhatsApp chats to SQLite, search them locally and pipe JSON into your scripts.">
+  <link rel="canonical" href="https://oss.vicente.services/whatsapp-cli/">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://oss.vicente.services/whatsapp-cli/">
+  <meta property="og:title" content="whatsapp-cli — An unofficial WhatsApp client">
+  <meta property="og:description" content="Send messages from your terminal. Sync your WhatsApp chats to SQLite, search them locally and pipe JSON into your scripts.">
+  <meta property="og:image" content="https://oss.vicente.services/whatsapp-cli/social.png?v=manual-1">
+  <meta property="og:image:width" content="1280">
+  <meta property="og:image:height" content="640">
+  <meta property="og:image:alt" content="whatsapp-cli by Vicente Reig. A green handset plugs into a keyboard beneath a terminal prompt.">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="whatsapp-cli — An unofficial WhatsApp client">
+  <meta name="twitter:description" content="Send messages from your terminal. Sync your WhatsApp chats to SQLite, search them locally and pipe JSON into your scripts.">
+  <meta name="twitter:image" content="https://oss.vicente.services/whatsapp-cli/social.png?v=manual-1">
+  <meta name="twitter:image:alt" content="whatsapp-cli by Vicente Reig. A green handset plugs into a keyboard beneath a terminal prompt.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%2300573b' d='M7 7h6L6 25H0z'/%3E%3Cpath fill='%2300a33f' d='M16 7h6l-7 18H9z'/%3E%3Cpath fill='%235ad551' d='M25 7h6l-7 18h-6z'/%3E%3C/svg%3E">
+  <link rel="preload" href="fonts/space-grotesk-latin-700.woff2?v=manual-1" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="tokens.css?v=manual-1">
+  <link rel="stylesheet" href="style.css?v=manual-1">
+  <script src="demo.js?v=manual-1" defer></script>
 </head>
-<body>
+<body id="top">
   <a class="skip-link" href="#main">Skip to content</a>
-
-  <header class="nav-edge" id="top">
-    <a class="wordmark" href="#top">&gt; whatsapp-cli</a>
-    <a class="cta-outline" href="https://github.com/vicentereig/whatsapp-cli">View on GitHub →</a>
+  <header class="masthead">
+    <a class="author" href="https://vicente.services/"><span class="mark" aria-hidden="true"></span>Vicente Reig</a>
+    <span>Independent software</span>
   </header>
 
   <main id="main">
-
-    <section class="hero reveal" style="--i:0">
-      <div class="hero__grid">
-        <div class="hero__inner">
-          <h1>WhatsApp, on the command line.</h1>
-          <p class="lede">Every command returns JSON. Sync once to a local SQLite store, then search, send, and script against it.</p>
-
-          <div class="install">
-            <p class="install__label">Install</p>
-            <div class="install__row">
-              <code class="install__cmd" id="install-cmd">brew install vicentereig/tap/whatsapp-cli</code>
-              <button class="copy-btn" data-copy-target="install-cmd" aria-label="Copy install command">
-                <span class="copy-btn__label">Copy</span>
-              </button>
-            </div>
-            <a class="link" href="https://github.com/vicentereig/whatsapp-cli#installation">Other install methods →</a>
-          </div>
+    <section class="hero" aria-labelledby="product">
+      <div>
+        <h1 id="product">whatsapp-cli</h1>
+        <p class="subtitle">An unofficial WhatsApp client</p>
+        <p class="summary">Send messages from your terminal. Sync chats to SQLite, search them locally and pipe JSON into scripts.</p>
+        <div class="command install">
+          <code id="install-cmd">brew install vicentereig/tap/whatsapp-cli</code>
+          <button class="copy-btn" data-copy-target="install-cmd" aria-label="Copy install command">Copy</button>
         </div>
-
-        <div class="hero-window">
-          <div class="hero-window__bar">
-            <span class="hero-window__dots" aria-hidden="true"><i></i><i></i><i></i></span>
-            <span class="hero-window__label">whatsapp-cli sync</span>
-          </div>
-          <pre class="hero-window__body"><code>$ whatsapp-cli sync
-&#x1F680; Starting WhatsApp sync...
-&#x2713; Connected to WhatsApp
-&#x1F4AC; Synced 1234 messages...<span class="hero-window__caret" aria-hidden="true"></span></code></pre>
-          <a class="hero-window__link" href="#demo">Watch it live <span aria-hidden="true">&darr;</span></a>
+        <div class="links">
+          <a href="https://github.com/vicentereig/whatsapp-cli">GitHub ↗</a>
+          <a href="https://github.com/vicentereig/whatsapp-cli#installation">Other install methods ↗</a>
         </div>
+      </div>
+      <img src="art.png?v=manual-1" alt="A green telephone handset connected to a keyboard, with a terminal prompt in a speech bubble." width="1254" height="1254" fetchpriority="high">
+    </section>
+
+    <section class="chapter" id="start">
+      <header>
+        <h2>Quick start</h2>
+        <p>Run both commands from the same directory. The CLI saves your session and messages in <code>./store/</code>.</p>
+      </header>
+      <div class="steps">
+        <div class="command">
+          <code id="auth-cmd">whatsapp-cli auth</code>
+          <button class="copy-btn" data-copy-target="auth-cmd" aria-label="Copy authentication command">Copy</button>
+        </div>
+        <p>On your phone, open WhatsApp, choose <strong>Linked devices → Link a device</strong> and scan the QR code in your terminal.</p>
+        <div class="command">
+          <code id="sync-cmd">whatsapp-cli sync</code>
+          <button class="copy-btn" data-copy-target="sync-cmd" aria-label="Copy sync command">Copy</button>
+        </div>
+        <p>Leave sync running while you work in a second terminal. Press <kbd>Ctrl+C</kbd> to stop.</p>
       </div>
     </section>
 
-    <section class="demo-section reveal" style="--i:1" id="demo">
-      <header class="head-hang">
-        <h2>See it work</h2>
-        <p class="section-intro">Two terminals. One keeps the local store in sync. The other queries it.</p>
+    <section class="chapter" id="demo">
+      <header>
+        <h2>Terminal demo</h2>
+        <p>One terminal syncs your messages. A Python script in the other queries the local database.</p>
       </header>
-
-      <div class="terminal" data-terminal>
-        <div class="terminal__tabs" role="tablist" aria-label="Live demo">
-          <button class="terminal__tab is-active" role="tab" aria-selected="true" id="tab-sync" aria-controls="panel-sync" data-tab="sync">whatsapp-cli sync</button>
-          <button class="terminal__tab" role="tab" aria-selected="false" tabindex="-1" id="tab-agent" aria-controls="panel-agent" data-tab="agent">chat_backup_agent.py</button>
+      <div>
+        <div class="terminal" data-terminal>
+          <div class="terminal__tabs" role="tablist" aria-label="Illustrative terminal sessions">
+            <button role="tab" aria-selected="true" id="tab-sync" aria-controls="panel-sync" data-tab="sync">whatsapp-cli sync</button>
+            <button role="tab" aria-selected="false" tabindex="-1" id="tab-agent" aria-controls="panel-agent" data-tab="agent">chat_backup_agent.py</button>
+          </div>
+          <pre role="tabpanel" tabindex="0" id="panel-sync" aria-labelledby="tab-sync" data-panel="sync"><code></code></pre>
+          <pre role="tabpanel" tabindex="0" id="panel-agent" aria-labelledby="tab-agent" data-panel="agent" hidden><code></code></pre>
         </div>
-        <div class="terminal__body">
-          <pre class="terminal__panel is-active" role="tabpanel" id="panel-sync" aria-labelledby="tab-sync" data-panel="sync"><code></code></pre><pre class="terminal__panel" role="tabpanel" id="panel-agent" aria-labelledby="tab-agent" data-panel="agent" hidden><code></code></pre>
-        </div>
+        <p class="caption">Illustrative sessions with sample data. The companion script <code>chat_backup_agent.py</code> runs separately and isn’t bundled with the CLI.</p>
       </div>
-      <p class="terminal__caption">Illustrative session over the local <code>messages</code> table. <code>chat_backup_agent.py</code> is a 40-line example script, not a whatsapp-cli subcommand — the store is plain SQLite, so it's yours to query.</p>
     </section>
 
-    <section class="commands-section reveal" style="--i:2" id="commands">
-      <header class="head-rule">
-        <h2>What's in the box</h2>
+    <section class="chapter" id="commands">
+      <header>
+        <h2>Commands</h2>
+        <p>Start each command with <code>whatsapp-cli</code>. Use <code>--store DIR</code> to choose a different storage directory.</p>
+        <a href="https://github.com/vicentereig/whatsapp-cli#complete-command-reference">Full reference ↗</a>
       </header>
-
-      <table class="spec-sheet tnum">
+      <table>
         <thead>
-          <tr><th>Command</th><th>What it does</th><th>Flags</th></tr>
+          <tr><th scope="col">Command</th><th scope="col">Description</th></tr>
         </thead>
         <tbody>
-          <tr><td><code>auth</code></td><td>Pair with your phone via QR code.</td><td class="muted">—</td></tr>
-          <tr><td><code>sync</code></td><td>Mirror new messages into the local store. Runs until Ctrl+C.</td><td class="muted">—</td></tr>
-          <tr><td><code>messages list</code></td><td>List stored messages, newest first.</td><td class="muted"><code>--chat --limit --page</code></td></tr>
-          <tr><td><code>messages search</code></td><td>Full-text search across stored messages.</td><td class="muted"><code>--query --limit --page</code></td></tr>
-          <tr><td><code>contacts search</code></td><td>Search contacts by name or number.</td><td class="muted"><code>--query</code></td></tr>
-          <tr><td><code>chats list</code></td><td>List synced chats by recent activity.</td><td class="muted"><code>--query --limit --page</code></td></tr>
-          <tr><td><code>send</code></td><td>Send a text message.</td><td class="muted"><code>--to --message</code></td></tr>
-          <tr><td><code>media download</code></td><td>Download a message's media attachment.</td><td class="muted"><code>--message-id --chat --output</code></td></tr>
+          <tr><th scope="row"><code>auth</code></th><td>Link your phone via QR code.</td></tr>
+          <tr><th scope="row"><code>sync</code></th><td>Sync messages until you press <kbd>Ctrl+C</kbd>.</td></tr>
+          <tr><th scope="row"><code>chats list</code></th><td>List chats by recent activity.<code>[--query TEXT] [--limit N] [--page N]</code></td></tr>
+          <tr><th scope="row"><code>messages list</code></th><td>Read messages, newest first.<code>[--chat JID] [--limit N] [--page N]</code></td></tr>
+          <tr><th scope="row"><code>messages search</code></th><td>Find messages containing text.<code>--query TEXT [--limit N] [--page N]</code></td></tr>
+          <tr><th scope="row"><code>contacts search</code></th><td>Find contacts by name or number.<code>--query TEXT</code></td></tr>
+          <tr><th scope="row"><code>send</code></th><td>Send text or an image.<code>--to RECIPIENT --message TEXT</code><code>--to RECIPIENT --image PATH [--caption TEXT]</code></td></tr>
+          <tr><th scope="row"><code>media download</code></th><td>Save an attachment.<code>--message-id ID [--chat JID] [--output PATH]</code></td></tr>
+          <tr><th scope="row"><code>version</code></th><td>Print the installed version.</td></tr>
         </tbody>
       </table>
     </section>
-
-    <section class="credits-section reveal" style="--i:3" id="credits">
-      <p class="inline-head">Noticed elsewhere</p>
-      <aside class="proof-margin">
-        <blockquote class="quote">&ldquo;Heavily inspired by whatsapp-cli by Vicente Reig.&rdquo;</blockquote>
-        <p class="attribution muted">
-          — Credits, <a href="https://github.com/openclaw/wacli#credits">openclaw/wacli</a><br>
-          created by <a href="https://github.com/steipete">@steipete</a>
-        </p>
-        <p class="aside-note">The sincerest fork is a credits section.</p>
-      </aside>
-    </section>
-
-    <aside class="sticky-cta" data-sticky-cta>
-      <a class="link" href="#install-cmd">Install →</a>
-    </aside>
-
   </main>
 
-  <footer class="foot-dense mono">
-    <p>whatsapp-cli. MIT licensed. Built with Go and whatsmeow.
-    <span class="tnum">e3a2d86</span>, 2026-08-08.
-    Source, issues, and the contributing guide are on
-    <a href="https://github.com/vicentereig/whatsapp-cli">GitHub</a>.
-    Not affiliated with WhatsApp or Meta.</p>
+  <footer>
+    <div class="links">
+      <a href="https://github.com/vicentereig/whatsapp-cli">Source ↗</a>
+      <a href="https://github.com/vicentereig/whatsapp-cli/releases">Releases ↗</a>
+      <a href="https://github.com/vicentereig/whatsapp-cli/issues">Issues ↗</a>
+      <a href="#top">Back to top ↑</a>
+    </div>
+    <p>MIT license · Built with Go and <a href="https://github.com/tulir/whatsmeow">whatsmeow</a>. Independent of WhatsApp and Meta.</p>
   </footer>
-
-  <script src="demo.js"></script>
+  <div class="sr-only" role="status" id="copy-status"></div>
 </body>
 </html>

@@ -9,6 +9,9 @@ website/
 ├── tokens.css   # design tokens (colour, type, spacing)
 ├── style.css    # component + layout styles
 ├── demo.js      # tab switching, typing animation, copy-to-clipboard
+├── art.png      # handset and keyboard illustration
+├── social.png   # 1280 × 640 social preview
+├── fonts/       # Space Grotesk and its SIL Open Font License
 └── README.md    # this file
 ```
 
@@ -21,11 +24,25 @@ python3 -m http.server 8000
 # then open http://localhost:8000
 ```
 
-Or just open `index.html` directly in a browser — nothing here depends on a
-server (fonts load from Google Fonts over HTTPS; everything else is local).
+All assets are local. Use localhost or HTTPS for the clipboard buttons.
+
+## Browser tests
+
+Run these commands from the repository root with Node.js 20 or later.
+
+```bash
+npm ci --prefix tests/website
+tests/website/node_modules/.bin/playwright install chromium
+npm test --prefix tests/website
+```
+
+Playwright serves local files at the production URL inside the browser test.
+The tests run offline and leave the system clipboard untouched.
 
 ## Editing
 
+- **Asset caching** — bump the `?v=` values in `index.html` and `tokens.css`
+  for changed assets before publishing. Keep the font preload and CSS URLs identical.
 - **Copy and command reference** — keep it in sync with `../README.md`.
   If a flag or command changes there, update the table in `index.html`.
 - **Terminal transcripts** (`demo.js`) — both are scripted replays, not a
