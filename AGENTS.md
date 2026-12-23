@@ -8,7 +8,7 @@ library, not through an official WhatsApp API.
 
 ```bash
 go mod download                 # install dependencies
-go build -o whatsapp-cli .      # build the binary
+go build -o whatsapp ./cmd/whatsapp      # build the binary
 go test ./...                   # run all tests (the command CI runs)
 go test -race ./...             # run tests with the race detector
 go test -cover ./...            # run tests with coverage
@@ -25,15 +25,15 @@ GOMODCACHE=$(pwd)/.gomodcache go build ./...
 To embed a version string at build time, use `-ldflags`:
 
 ```bash
-go build -ldflags "-X main.version=X.Y.Z" -o whatsapp-cli .
+go build -ldflags "-X main.version=X.Y.Z" -o whatsapp ./cmd/whatsapp
 ```
 
 Run the binary like this:
 
 ```bash
-./whatsapp-cli auth
-./whatsapp-cli sync
-./whatsapp-cli --store /custom/path chats list
+./whatsapp auth
+./whatsapp sync
+./whatsapp --store /custom/path chats list
 ```
 
 CI (`.github/workflows/ci.yml`) runs only `go test ./...`, on every push and
@@ -62,12 +62,13 @@ pull request. There is no linter config and no Makefile in this repo.
   ```
 - Go's `flag` package stops parsing at the first non-flag argument. For a
   subcommand like `messages list --chat X`, parse flags from `args[2:]`,
-  skipping both the command and the subcommand name. See `main.go` and the
-  regression tests in `main_test.go` (GitHub issue #5).
+  skipping both the command and the subcommand name. See `internal/cli/run.go` and the
+  regression tests in `internal/cli/main_test.go` (GitHub issue #5).
 
 ## Architecture
 
-See `docs/architecture.md` for the full design. In short: `main.go` parses
+See `docs/architecture.md` for the full design. In short: `cmd/whatsapp/main.go` and the compatibility entry point `main.go` call the same CLI.
+`internal/cli/run.go` parses
 flags and calls into `internal/commands.App`. `App` holds a `WAClient`
 (talks to WhatsApp through `whatsmeow`) and a `MessageStore` (reads and
 writes SQLite). Session data lives in `store/whatsapp.db`. Message history
@@ -81,7 +82,7 @@ lives in `store/messages.db`. Downloaded media lives under `store/media/`.
   and `MessageStore` interfaces.
 - Tests run against these mocks. They never open a real WhatsApp
   connection.
-- Name regression tests after the bug they fix. `main_test.go` and
+- Name regression tests after the bug they fix. `internal/cli/main_test.go` and
   `internal/commands/behavioral_test.go` name the GitHub issue or pull
   request in the test name and comments. Follow this pattern for new
   regression tests.

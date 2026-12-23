@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## v1.3.4 - 2026-12-23
+
+- Run `whatsapp` or keep using `whatsapp-cli`. Homebrew and release archives include both commands. Upgrade with `brew upgrade vicentereig/tap/whatsapp-cli`.
+- Use `whatsapp --help` without opening a store.
+- Message history now resolves linked identifiers to phone numbers. Commands report a missing store instead of silently creating another one. Run `auth` for first-time setup or pass `--store` to select an existing store.
+
 ## v1.3.3 - 2026-04-11
 
 ### Fixed

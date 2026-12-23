@@ -3,13 +3,13 @@
 ## 1. Build
 
 ```bash
-go build -o whatsapp-cli .
+go build -o whatsapp ./cmd/whatsapp
 ```
 
 ## 2. First Run - Authenticate
 
 ```bash
-./whatsapp-cli auth
+./whatsapp auth
 ```
 
 Scan the QR code with your WhatsApp mobile app (Settings → Linked Devices → Link a Device).
@@ -18,27 +18,27 @@ Scan the QR code with your WhatsApp mobile app (Settings → Linked Devices → 
 
 ### List your chats
 ```bash
-./whatsapp-cli chats list
+./whatsapp chats list
 ```
 
 ### Search for a contact
 ```bash
-./whatsapp-cli contacts search --query "John"
+./whatsapp contacts search --query "John"
 ```
 
 ### View messages from a chat
 ```bash
 # Get the JID from chats list or contacts search first
-./whatsapp-cli messages list --chat 1234567890@s.whatsapp.net --limit 20
+./whatsapp messages list --chat 1234567890@s.whatsapp.net --limit 20
 ```
 
 ### Send a message
 ```bash
 # To individual (phone number works)
-./whatsapp-cli send --to 1234567890 --message "Hello!"
+./whatsapp send --to 1234567890 --message "Hello!"
 
 # To group (need full JID)
-./whatsapp-cli send --to 1234567890@g.us --message "Hello group!"
+./whatsapp send --to 1234567890@g.us --message "Hello group!"
 ```
 
 ## 4. Use with Scripts
@@ -47,10 +47,10 @@ All output is JSON:
 
 ```bash
 # Extract JID from search
-JID=$(./whatsapp-cli contacts search --query "Alice" | jq -r '.data[0].jid')
+JID=$(./whatsapp contacts search --query "Alice" | jq -r '.data[0].jid')
 
 # Send message
-./whatsapp-cli send --to "$JID" --message "Hi Alice!"
+./whatsapp send --to "$JID" --message "Hi Alice!"
 ```
 
 ## 5. Use with AI/Codex
@@ -60,7 +60,7 @@ const { execSync } = require('child_process');
 
 // Search contacts
 const result = JSON.parse(
-  execSync('./whatsapp-cli contacts search --query "Team"').toString()
+  execSync('./whatsapp contacts search --query "Team"').toString()
 );
 
 if (result.success) {

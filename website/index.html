@@ -57,12 +57,12 @@
       </header>
       <div class="steps">
         <div class="command">
-          <code id="auth-cmd">whatsapp-cli auth</code>
+          <code id="auth-cmd">whatsapp auth</code>
           <button class="copy-btn" data-copy-target="auth-cmd" aria-label="Copy authentication command">Copy</button>
         </div>
         <p>On your phone, open WhatsApp, choose <strong>Linked devices → Link a device</strong> and scan the QR code in your terminal.</p>
         <div class="command">
-          <code id="sync-cmd">whatsapp-cli sync</code>
+          <code id="sync-cmd">whatsapp sync</code>
           <button class="copy-btn" data-copy-target="sync-cmd" aria-label="Copy sync command">Copy</button>
         </div>
         <p>Leave sync running while you work in a second terminal. Press <kbd>Ctrl+C</kbd> to stop.</p>
@@ -77,7 +77,7 @@
       <div>
         <div class="terminal" data-terminal>
           <div class="terminal__tabs" role="tablist" aria-label="Illustrative terminal sessions">
-            <button role="tab" aria-selected="true" id="tab-sync" aria-controls="panel-sync" data-tab="sync">whatsapp-cli sync</button>
+            <button role="tab" aria-selected="true" id="tab-sync" aria-controls="panel-sync" data-tab="sync">whatsapp sync</button>
             <button role="tab" aria-selected="false" tabindex="-1" id="tab-agent" aria-controls="panel-agent" data-tab="agent">chat_backup_agent.py</button>
           </div>
           <pre role="tabpanel" tabindex="0" id="panel-sync" aria-labelledby="tab-sync" data-panel="sync"><code></code></pre>
@@ -90,7 +90,7 @@
     <section class="chapter" id="commands">
       <header>
         <h2>Commands</h2>
-        <p>Start each command with <code>whatsapp-cli</code>. Use <code>--store DIR</code> to choose a different storage directory.</p>
+        <p>Start each command with <code>whatsapp</code>. <code>whatsapp-cli</code> still works. Use <code>--store DIR</code> to choose a different storage directory.</p>
         <a href="https://github.com/vicentereig/whatsapp-cli#complete-command-reference">Full reference ↗</a>
       </header>
       <table>

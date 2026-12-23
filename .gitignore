@@ -1,4 +1,6 @@
 # Binaries
+/whatsapp
+/whatsapp-*
 whatsapp-cli
 whatsapp-cli-*
 *.exe

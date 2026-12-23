@@ -60,8 +60,8 @@ test("keyboard users can copy each command and read both replays without motion"
   await page.evaluate(() => { navigator.clipboard.writeText = async value => { window.copied = value; }; });
   for (const [id, command] of [
     ["install", "brew install vicentereig/tap/whatsapp-cli"],
-    ["auth", "whatsapp-cli auth"],
-    ["sync", "whatsapp-cli sync"],
+    ["auth", "whatsapp auth"],
+    ["sync", "whatsapp sync"],
   ]) {
     const button = page.locator(`[data-copy-target="${id}-cmd"]`);
     await button.press("Enter");
@@ -69,7 +69,7 @@ test("keyboard users can copy each command and read both replays without motion"
     assert.equal(await button.textContent(), "Copied");
   }
 
-  const sync = page.getByRole("tab", { name: "whatsapp-cli sync" });
+  const sync = page.getByRole("tab", { name: "whatsapp sync" });
   await sync.focus();
   const panel = page.getByRole("tabpanel");
   await panel.getByText(/Sync completed/).waitFor({ timeout: 1500 });
@@ -79,7 +79,7 @@ test("keyboard users can copy each command and read both replays without motion"
   assert.equal(await page.locator(".terminal__caret").count(), 0);
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   await page.keyboard.press("ArrowLeft");
-  assert.match(await panel.innerText(), /whatsapp-cli sync/);
+  assert.match(await panel.innerText(), /whatsapp sync/);
 });
 
 test("sync replay starts when the demo scrolls into view", async t => {

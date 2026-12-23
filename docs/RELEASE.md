@@ -34,10 +34,11 @@ The workflow in `.github/workflows/release.yml` runs automatically for tags that
    - Linux: `amd64`, `arm64`
    - macOS: `amd64`, `arm64`
    - Windows: `amd64`
-3. Embeds the tag, for example `v1.0.0`, into the binary using Go ldflags. Then it smoke-tests each artifact by running `whatsapp-cli version`. It uses QEMU where native execution is not possible.
+3. Embeds the tag, for example `v1.0.0`, into the binary using Go ldflags. The workflow checks both `whatsapp version` and `whatsapp-cli version` on native builds and under QEMU on Linux ARM64.
 4. Packages binaries as:
    - Linux/macOS: `whatsapp-cli-<os>-<arch>.tar.gz`
    - Windows: `whatsapp-cli-windows-amd64.zip`
+   - Archives include both command names and retain the original platform-specific binary.
 5. Generates a SHA-256 checksum file for each archive and merges the files into `checksums.txt`.
 6. Signs every uploaded file — tarballs, zip files, and checksums — with Sigstore cosign, using GitHub's OIDC identity. This produces `.sig` and `.pem` companion files.
 7. Publishes the artifacts, checksums, and cosign metadata to the GitHub Release for the tag.
@@ -79,6 +80,8 @@ Expected identity:
 
 ## Supporting `go install`
 
+Use `go install github.com/vicentereig/whatsapp-cli/cmd/whatsapp@latest` for the primary command. The module root still installs `whatsapp-cli`.
+
 - Once the tag exists, `go install github.com/vicentereig/whatsapp-cli@v1.0.0` installs the release.
 - If you need a patch, cut a new tag, for example `v1.0.1`. Never retag in place.
 
@@ -90,7 +93,7 @@ The README already describes the source-build flow:
 git clone https://github.com/vicentereig/whatsapp-cli.git
 cd whatsapp-cli
 go mod download
-go build -o whatsapp-cli .
+go build -o whatsapp ./cmd/whatsapp
 ```
 
 When dependencies or build flags change, keep that section updated.

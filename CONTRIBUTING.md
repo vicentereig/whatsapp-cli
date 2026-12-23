@@ -8,7 +8,7 @@ Check the "Known issues" section below first. Your problem might already have a 
 
 If it doesn't, include:
 
-- The CLI version (`whatsapp-cli --version`).
+- The CLI version (`whatsapp version`).
 - Your OS and architecture (e.g. macOS ARM64, Linux amd64).
 - The exact command you ran.
 - The full error output, including any log lines above the error.

@@ -605,7 +605,7 @@ func (a *App) Sync(ctx context.Context) string {
 	if strings.TrimSpace(version) == "" {
 		version = "unknown"
 	}
-	fmt.Fprintf(os.Stderr, "ℹ️  whatsapp-cli version: %s\n", version)
+	fmt.Fprintf(os.Stderr, "ℹ️  whatsapp version: %s\n", version)
 
 	worker := newMediaDownloadWorker(a, 4)
 	worker.Start(ctx)

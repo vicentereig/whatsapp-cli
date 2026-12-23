@@ -11,7 +11,7 @@
   /* ---------- Transcript data ---------- */
   /* whatsapp-cli's own documented `sync` progress output (README § Command: sync). */
   const SYNC_LINES = [
-    "$ whatsapp-cli sync",
+    "$ whatsapp sync",
     "\u{1F680} Starting WhatsApp sync...",
     "✓ Connected to WhatsApp",
     "\u{1F504} Listening for messages... (Press Ctrl+C to stop)",
@@ -40,7 +40,7 @@
     "  SELECT COUNT(*) FROM messages",
     "  WHERE media_type != '' AND local_path IS NULL;",
     "  212 messages reference media not yet downloaded.",
-    "  Fetch each with whatsapp-cli media download --message-id ID.",
+    "  Fetch each with whatsapp media download --message-id ID.",
   ];
 
   const TRANSCRIPTS = { sync: SYNC_LINES, agent: AGENT_LINES };

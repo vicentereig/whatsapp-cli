@@ -5,7 +5,7 @@
 **Version**: 1.3.2
 **Repository**: https://github.com/vicentereig/whatsapp-cli
 **License**: MIT
-**Language**: Go 1.24+
+**Language**: Go 1.25+
 
 ---
 
@@ -57,7 +57,7 @@ WhatsApp CLI is a standalone command-line tool for WhatsApp. It uses the WhatsAp
 
 - **Operating System**: Linux, macOS, Windows
 - **Architecture**: x86_64, ARM64
-- **Go Version**: 1.24+ (for building from source)
+- **Go Version**: 1.25+ (for building from source)
 - **Storage**: ~50MB for binary + variable for message database
 - **Network**: Internet connection required
 - **WhatsApp Account**: Active WhatsApp account with smartphone
@@ -65,6 +65,8 @@ WhatsApp CLI is a standalone command-line tool for WhatsApp. It uses the WhatsAp
 ---
 
 ## Installation
+
+Use `whatsapp` for new commands. Homebrew and release archives also provide `whatsapp-cli` for existing scripts. Both commands use the same store.
 
 ### Method 1: Homebrew (Recommended)
 
@@ -85,17 +87,17 @@ brew install whatsapp-cli
 # Linux (x86_64)
 curl -LO https://github.com/vicentereig/whatsapp-cli/releases/latest/download/whatsapp-cli-linux-amd64.tar.gz
 tar -xzf whatsapp-cli-linux-amd64.tar.gz
-sudo mv whatsapp-cli-linux-amd64 /usr/local/bin/whatsapp-cli
+sudo mv whatsapp whatsapp-cli /usr/local/bin/
 
 # macOS (ARM64 - M1/M2/M3)
 curl -LO https://github.com/vicentereig/whatsapp-cli/releases/latest/download/whatsapp-cli-darwin-arm64.tar.gz
 tar -xzf whatsapp-cli-darwin-arm64.tar.gz
-sudo mv whatsapp-cli-darwin-arm64 /usr/local/bin/whatsapp-cli
+sudo mv whatsapp whatsapp-cli /usr/local/bin/
 
 # macOS (Intel)
 curl -LO https://github.com/vicentereig/whatsapp-cli/releases/latest/download/whatsapp-cli-darwin-amd64.tar.gz
 tar -xzf whatsapp-cli-darwin-amd64.tar.gz
-sudo mv whatsapp-cli-darwin-amd64 /usr/local/bin/whatsapp-cli
+sudo mv whatsapp whatsapp-cli /usr/local/bin/
 
 # Windows (x86_64) - download and extract whatsapp-cli-windows-amd64.zip from releases page
 ```
@@ -111,18 +113,21 @@ cd whatsapp-cli
 go mod download
 
 # Build
-go build -o whatsapp-cli .
+go build -o whatsapp ./cmd/whatsapp
 
 # Install (optional)
-sudo mv whatsapp-cli /usr/local/bin/
+sudo mv whatsapp /usr/local/bin/
+sudo ln -s whatsapp /usr/local/bin/whatsapp-cli  # optional compatibility alias
 
 # Verify installation
-whatsapp-cli --help
+whatsapp --help
 ```
 
 ### Method 4: Install via Go
 
 ```bash
+go install github.com/vicentereig/whatsapp-cli/cmd/whatsapp@latest
+# Optional compatibility command
 go install github.com/vicentereig/whatsapp-cli@latest
 ```
 
@@ -130,7 +135,7 @@ go install github.com/vicentereig/whatsapp-cli@latest
 
 - Version tags use semantic versioning (`vMAJOR.MINOR.PATCH`). For reproducible builds, use a specific tag, for example `v1.0.0`, with `go install github.com/vicentereig/whatsapp-cli@v1.0.0`.
 - The [GitHub Releases](https://github.com/vicentereig/whatsapp-cli/releases) page has pre-built artifacts for Linux, macOS, and Windows. Each archive has a matching SHA-256 entry in `checksums.txt`. Before you install, run `shasum -a 256 -c checksums.txt --ignore-missing` to verify the archive.
-- Binaries use the name `whatsapp-cli-<os>-<arch>` (Windows adds `.exe`). After you extract the file, mark it executable with `chmod +x` and place it in your `PATH`, for example `/usr/local/bin/whatsapp-cli`.
+- Archives retain their platform-specific filenames. On Windows, put `whatsapp.exe` and `whatsapp-cli.exe` together on your `PATH`.
 - Each uploaded file, including `checksums.txt`, also has a Sigstore cosign signature (`.sig`) and certificate (`.pem`). To verify a file, run `cosign verify-blob --certificate <file>.pem --signature <file>.sig <file>`. GitHub Actions uses OIDC identities, so you can enforce provenance during verification.
 - To build from source, follow Method 3. Use this method to audit the code, change compilation flags, or test changes before you tag a release.
 - Maintainers can follow the steps in `docs/RELEASE.md`. It covers `go install`, source builds, and GitHub Release automation.
@@ -142,7 +147,7 @@ go install github.com/vicentereig/whatsapp-cli@latest
 ### Step 1: First-Time Authentication
 
 ```bash
-whatsapp-cli auth
+whatsapp auth
 ```
 
 **What happens:**
@@ -171,7 +176,7 @@ Before you list or search messages, sync them from WhatsApp:
 
 ```bash
 # Start syncing messages (run this in the background or a separate terminal)
-whatsapp-cli sync
+whatsapp sync
 # Press Ctrl+C when done syncing
 ```
 
@@ -188,22 +193,22 @@ whatsapp-cli sync
 
 ```bash
 # List your chats
-whatsapp-cli chats list --limit 10
+whatsapp chats list --limit 10
 
 # Search for a contact
-whatsapp-cli contacts search --query "John"
+whatsapp contacts search --query "John"
 
 # Send a message
-whatsapp-cli send --to 1234567890 --message "Hello from CLI!"
+whatsapp send --to 1234567890 --message "Hello from CLI!"
 
 # Search messages
-whatsapp-cli messages search --query "meeting"
+whatsapp messages search --query "meeting"
 ```
 
 ### Step 4: Check the Installed Version
 
 ```bash
-whatsapp-cli version
+whatsapp version
 ```
 
 **Example Output:**
@@ -232,7 +237,7 @@ All commands support these global flags:
 
 **Example:**
 ```bash
-whatsapp-cli --store /var/lib/whatsapp chats list
+whatsapp --store /var/lib/whatsapp chats list
 ```
 
 ---
@@ -243,7 +248,7 @@ Authenticate with WhatsApp via QR code.
 
 **Syntax:**
 ```bash
-whatsapp-cli auth
+whatsapp auth
 ```
 
 **Parameters:** None
@@ -268,7 +273,7 @@ whatsapp-cli auth
 
 **Example:**
 ```bash
-whatsapp-cli auth
+whatsapp auth
 # Scan QR code with phone
 # ✓ Successfully authenticated!
 ```
@@ -287,7 +292,7 @@ Sync messages from WhatsApp to the local database continuously. This command:
 
 **Syntax:**
 ```bash
-whatsapp-cli sync
+whatsapp sync
 ```
 
 **Parameters:** None
@@ -329,18 +334,18 @@ whatsapp-cli sync
 
 ```bash
 # Basic sync - run in foreground
-whatsapp-cli sync
+whatsapp sync
 
 # Run in background (recommended for continuous syncing)
-whatsapp-cli sync > sync.json 2> sync.log &
+whatsapp sync > sync.json 2> sync.log &
 
 # Run in tmux/screen session
 tmux new -s whatsapp
-whatsapp-cli sync
+whatsapp sync
 # Detach with Ctrl+B D
 
 # Run with custom storage directory
-whatsapp-cli --store /var/lib/whatsapp sync
+whatsapp --store /var/lib/whatsapp sync
 
 # Stop sync gracefully
 kill -INT <pid>
@@ -368,7 +373,7 @@ List messages from all chats or a specific chat.
 
 **Syntax:**
 ```bash
-whatsapp-cli messages list [OPTIONS]
+whatsapp messages list [OPTIONS]
 ```
 
 **Parameters:**
@@ -402,17 +407,17 @@ whatsapp-cli messages list [OPTIONS]
 **Examples:**
 ```bash
 # List 50 most recent messages across all chats
-whatsapp-cli messages list --limit 50
+whatsapp messages list --limit 50
 
 # List messages from specific chat
-whatsapp-cli messages list --chat 1234567890@s.whatsapp.net
+whatsapp messages list --chat 1234567890@s.whatsapp.net
 
 # Pagination: Get second page of results
-whatsapp-cli messages list --limit 20 --page 1
+whatsapp messages list --limit 20 --page 1
 
 # Get JID first, then list messages
-JID=$(whatsapp-cli contacts search --query "Alice" | jq -r '.data[0].jid')
-whatsapp-cli messages list --chat "$JID" --limit 100
+JID=$(whatsapp contacts search --query "Alice" | jq -r '.data[0].jid')
+whatsapp messages list --chat "$JID" --limit 100
 ```
 
 **Sorting:** Messages returned in reverse chronological order (newest first)
@@ -425,7 +430,7 @@ Search messages by content across all chats.
 
 **Syntax:**
 ```bash
-whatsapp-cli messages search --query TEXT [OPTIONS]
+whatsapp messages search --query TEXT [OPTIONS]
 ```
 
 **Parameters:**
@@ -441,13 +446,13 @@ whatsapp-cli messages search --query TEXT [OPTIONS]
 **Examples:**
 ```bash
 # Search for messages containing "meeting"
-whatsapp-cli messages search --query "meeting"
+whatsapp messages search --query "meeting"
 
 # Search with more results
-whatsapp-cli messages search --query "project" --limit 100
+whatsapp messages search --query "project" --limit 100
 
 # Case-insensitive search
-whatsapp-cli messages search --query "URGENT"  # Finds "urgent", "Urgent", etc.
+whatsapp messages search --query "URGENT"  # Finds "urgent", "Urgent", etc.
 ```
 
 **Search Behavior:**
@@ -464,7 +469,7 @@ Search contacts by name or phone number.
 
 **Syntax:**
 ```bash
-whatsapp-cli contacts search --query TEXT
+whatsapp contacts search --query TEXT
 ```
 
 **Parameters:**
@@ -491,13 +496,13 @@ whatsapp-cli contacts search --query TEXT
 **Examples:**
 ```bash
 # Search by name
-whatsapp-cli contacts search --query "John"
+whatsapp contacts search --query "John"
 
 # Search by partial phone number
-whatsapp-cli contacts search --query "5551234"
+whatsapp contacts search --query "5551234"
 
 # Extract JID for further operations
-JID=$(whatsapp-cli contacts search --query "Alice" | jq -r '.data[0].jid')
+JID=$(whatsapp contacts search --query "Alice" | jq -r '.data[0].jid')
 echo "Alice's JID: $JID"
 ```
 
@@ -515,7 +520,7 @@ List all chats sorted by recent activity.
 
 **Syntax:**
 ```bash
-whatsapp-cli chats list [OPTIONS]
+whatsapp chats list [OPTIONS]
 ```
 
 **Parameters:**
@@ -544,16 +549,16 @@ whatsapp-cli chats list [OPTIONS]
 **Examples:**
 ```bash
 # List 20 most recent chats
-whatsapp-cli chats list
+whatsapp chats list
 
 # List all chats (with pagination)
-whatsapp-cli chats list --limit 100
+whatsapp chats list --limit 100
 
 # Filter chats by name
-whatsapp-cli chats list --query "Team"
+whatsapp chats list --query "Team"
 
 # Get list of all group chats
-whatsapp-cli chats list | jq '.data[] | select(.jid | endswith("@g.us"))'
+whatsapp chats list | jq '.data[] | select(.jid | endswith("@g.us"))'
 ```
 
 **Sorting:** Chats ordered by `last_message_time` (most recent first)
@@ -570,7 +575,7 @@ Send a text message to an individual or group.
 
 **Syntax:**
 ```bash
-whatsapp-cli send --to RECIPIENT --message TEXT
+whatsapp send --to RECIPIENT --message TEXT
 ```
 
 **Parameters:**
@@ -604,24 +609,24 @@ whatsapp-cli send --to RECIPIENT --message TEXT
 **Examples:**
 ```bash
 # Send to individual (phone number)
-whatsapp-cli send --to 1234567890 --message "Hello from CLI!"
+whatsapp send --to 1234567890 --message "Hello from CLI!"
 
 # Send to individual (full JID)
-whatsapp-cli send --to 1234567890@s.whatsapp.net --message "Hi there!"
+whatsapp send --to 1234567890@s.whatsapp.net --message "Hi there!"
 
 # Send to group (requires JID)
-whatsapp-cli send --to 123456789@g.us --message "Hello everyone!"
+whatsapp send --to 123456789@g.us --message "Hello everyone!"
 
 # Send with special characters (use quotes)
-whatsapp-cli send --to 1234567890 --message "It's working! 🎉"
+whatsapp send --to 1234567890 --message "It's working! 🎉"
 
 # Multi-line messages
-whatsapp-cli send --to 1234567890 --message "Line 1
+whatsapp send --to 1234567890 --message "Line 1
 Line 2
 Line 3"
 
 # Send result of command
-whatsapp-cli send --to 1234567890 --message "Server status: $(uptime)"
+whatsapp send --to 1234567890 --message "Server status: $(uptime)"
 ```
 
 **Behavior:**
@@ -643,7 +648,7 @@ Download media attachments (images, videos, audio, documents) that sync stored i
 
 **Syntax:**
 ```bash
-whatsapp-cli media download --message-id ID [--chat JID] [--output PATH]
+whatsapp media download --message-id ID [--chat JID] [--output PATH]
 ```
 
 **Parameters:**
@@ -679,17 +684,17 @@ whatsapp-cli media download --message-id ID [--chat JID] [--output PATH]
 **Examples:**
 ```bash
 # Download image using auto-organised directory layout
-whatsapp-cli media download --message-id ABCD1234
+whatsapp media download --message-id ABCD1234
 
 # Save into a specific directory (filename auto-generated)
-whatsapp-cli media download --message-id ABCD1234 --output /tmp/media/
+whatsapp media download --message-id ABCD1234 --output /tmp/media/
 
 # Save using explicit path and disambiguate by chat JID
-whatsapp-cli media download --message-id XYZ987 --chat 1234567890@s.whatsapp.net --output ~/Downloads/report.pdf
+whatsapp media download --message-id XYZ987 --chat 1234567890@s.whatsapp.net --output ~/Downloads/report.pdf
 ```
 
 **Notes:**
-- Requires that `whatsapp-cli sync` captured the message metadata first
+- Requires that `whatsapp sync` captured the message metadata first
 - The sync loop downloads media in the background, without blocking new messages
 - If you run the command again, it overwrites the existing file with a fresh download
 - Errors include metadata issues (an expired link or a missing direct path) or file permission problems
@@ -755,7 +760,7 @@ EOF
 )
 
 # Send via WhatsApp
-whatsapp-cli send --to "$RECIPIENT" --message "$REPORT"
+whatsapp send --to "$RECIPIENT" --message "$REPORT"
 ```
 
 **Cron entry:**
@@ -769,10 +774,10 @@ whatsapp-cli send --to "$RECIPIENT" --message "$REPORT"
 #!/bin/bash
 # Send message to all contacts matching "Team"
 
-CONTACTS=$(whatsapp-cli contacts search --query "Team" | jq -r '.data[].jid')
+CONTACTS=$(whatsapp contacts search --query "Team" | jq -r '.data[].jid')
 
 for JID in $CONTACTS; do
-  whatsapp-cli send --to "$JID" --message "Team meeting at 3 PM today!"
+  whatsapp send --to "$JID" --message "Team meeting at 3 PM today!"
   sleep 2  # Rate limiting
 done
 ```
@@ -791,7 +796,7 @@ PAGE=0
 ALL_MESSAGES=[]
 
 while true; do
-  RESPONSE=$(whatsapp-cli messages list --chat "$JID" --limit 100 --page $PAGE)
+  RESPONSE=$(whatsapp messages list --chat "$JID" --limit 100 --page $PAGE)
   MESSAGES=$(echo "$RESPONSE" | jq '.data')
   COUNT=$(echo "$MESSAGES" | jq 'length')
 
@@ -824,12 +829,12 @@ else
 fi
 
 # Search for urgent messages since last check
-MESSAGES=$(whatsapp-cli messages search --query "URGENT" --limit 100 | \
+MESSAGES=$(whatsapp messages search --query "URGENT" --limit 100 | \
   jq --arg since "$LAST_CHECK" '.data[] | select(.timestamp > $since)')
 
 if [ -n "$MESSAGES" ]; then
   COUNT=$(echo "$MESSAGES" | jq -s 'length')
-  whatsapp-cli send --to "$ALERT_RECIPIENT" \
+  whatsapp send --to "$ALERT_RECIPIENT" \
     --message "⚠️ $COUNT urgent messages found!"
 fi
 
@@ -845,15 +850,15 @@ date -u +%Y-%m-%dT%H:%M:%SZ > "$LAST_CHECK_FILE"
 
 ```bash
 # Extract specific fields
-whatsapp-cli contacts search --query "John" | jq '.data[0].jid'
+whatsapp contacts search --query "John" | jq '.data[0].jid'
 # Output: "1234567890@s.whatsapp.net"
 
 # Count results
-whatsapp-cli chats list | jq '.data | length'
+whatsapp chats list | jq '.data | length'
 # Output: 42
 
 # Filter and transform
-whatsapp-cli messages list | jq '[.data[] | {name: .chat_name, msg: .content}]'
+whatsapp messages list | jq '[.data[] | {name: .chat_name, msg: .content}]'
 ```
 
 ### Python Integration
@@ -864,9 +869,9 @@ import subprocess
 import json
 
 def whatsapp_cli(command):
-    """Execute whatsapp-cli command and return parsed JSON."""
+    """Execute whatsapp command and return parsed JSON."""
     result = subprocess.run(
-        ['whatsapp-cli'] + command.split(),
+        ['whatsapp'] + command.split(),
         capture_output=True,
         text=True
     )
@@ -895,7 +900,7 @@ interface WhatsAppResponse<T> {
 }
 
 function whatsappCli<T>(command: string): WhatsAppResponse<T> {
-  const output = execSync(`whatsapp-cli ${command}`).toString();
+  const output = execSync(`whatsapp ${command}`).toString();
   return JSON.parse(output);
 }
 
@@ -917,21 +922,21 @@ import { execSync } from 'child_process';
 export const whatsappTools = {
   sendMessage: async (to: string, message: string) => {
     const result = execSync(
-      `whatsapp-cli send --to "${to}" --message "${message}"`
+      `whatsapp send --to "${to}" --message "${message}"`
     ).toString();
     return JSON.parse(result);
   },
 
   searchContacts: async (query: string) => {
     const result = execSync(
-      `whatsapp-cli contacts search --query "${query}"`
+      `whatsapp contacts search --query "${query}"`
     ).toString();
     return JSON.parse(result);
   },
 
   getRecentMessages: async (chatJid: string, limit = 20) => {
     const result = execSync(
-      `whatsapp-cli messages list --chat "${chatJid}" --limit ${limit}`
+      `whatsapp messages list --chat "${chatJid}" --limit ${limit}`
     ).toString();
     return JSON.parse(result);
   }
@@ -1053,7 +1058,7 @@ store/
 
 **Custom Location:**
 ```bash
-whatsapp-cli --store /var/lib/whatsapp chats list
+whatsapp --store /var/lib/whatsapp chats list
 ```
 
 ### Session Database (`whatsapp.db`)
@@ -1162,7 +1167,7 @@ echo "store/" >> .gitignore
 
 # Use environment variable for custom location
 export WHATSAPP_STORE="/secure/path/to/store"
-whatsapp-cli --store "$WHATSAPP_STORE" chats list
+whatsapp --store "$WHATSAPP_STORE" chats list
 ```
 
 #### Multi-Device Limit
@@ -1221,7 +1226,7 @@ WhatsApp allows up to 5 linked devices. If you reach this limit:
 
 | Layer | Location | Responsibility |
 |-------|----------|----------------|
-| **CLI** | `main.go` | Argument parsing, command routing |
+| **CLI** | `internal/cli/run.go` | Argument parsing, command routing |
 | **Commands** | `internal/commands/` | Business logic for each command |
 | **Client** | `internal/client/` | WhatsApp protocol wrapper |
 | **Storage** | `internal/store/` | Database operations |
@@ -1247,7 +1252,7 @@ qrterminal (github.com/mdp/qrterminal)
 
 ```bash
 # Build with all dependencies statically linked
-go build -ldflags="-s -w" -o whatsapp-cli .
+go build -ldflags="-s -w" -o whatsapp ./cmd/whatsapp
 
 # Cross-compile
 GOOS=linux GOARCH=amd64 go build -o whatsapp-cli-linux .
@@ -1258,13 +1263,13 @@ GOOS=windows GOARCH=amd64 go build -o whatsapp-cli.exe .
 **Binary Size Optimization:**
 ```bash
 # Standard build
-go build -o whatsapp-cli .          # ~21MB
+go build -o whatsapp ./cmd/whatsapp          # ~21MB
 
 # Optimized build
 go build -ldflags="-s -w" .         # ~15MB
 
 # Ultra-compressed (requires UPX)
-upx --best --lzma whatsapp-cli      # ~5MB
+upx --best --lzma whatsapp      # ~5MB
 ```
 
 For more about the architecture, see [docs/architecture.md](docs/architecture.md).
@@ -1283,7 +1288,7 @@ For more about the architecture, see [docs/architecture.md](docs/architecture.md
   "error": "not authenticated"
 }
 ```
-**Solution:** Run `whatsapp-cli auth`
+**Solution:** Run `whatsapp auth`
 
 #### Connection Failed
 ```json
@@ -1339,13 +1344,13 @@ echo $LANG
 # Should output: en_US.UTF-8 or similar
 
 # Try with different QR code size
-QRSIZE=small whatsapp-cli auth
+QRSIZE=small whatsapp auth
 ```
 
 **Problem**: "Session expired" after a few days
 
 - WhatsApp sessions expire after ~20 days
-- Re-run `whatsapp-cli auth`
+- Re-run `whatsapp auth`
 - Sessions also expire if you unlink the device from the phone
 
 ### Connection Issues
@@ -1360,7 +1365,7 @@ ping -c 3 web.whatsapp.com
 nslookup web.whatsapp.com
 
 # Try with custom store path (permission issues)
-whatsapp-cli --store /tmp/wa-test auth
+whatsapp --store /tmp/wa-test auth
 ```
 
 **Problem**: "WebSocket connection failed"
@@ -1382,9 +1387,9 @@ To fix it:
    ```
 2. **Rebuild the binary:**
    ```bash
-   go build -o whatsapp-cli .
+   go build -o whatsapp ./cmd/whatsapp
    ```
-3. **Verify:** Run `./whatsapp-cli version`, then `./whatsapp-cli auth` or `./whatsapp-cli sync`. You will see `✓ Connected to WhatsApp` with no `Client outdated (405)` messages.
+3. **Verify:** Run `./whatsapp version`, then `./whatsapp auth` or `./whatsapp sync`. You will see `✓ Connected to WhatsApp` with no `Client outdated (405)` messages.
 
 If the upstream library does not yet have a new version, watch the `tulir/whatsmeow` issues for `Client outdated (405)` reports. Once a fix lands, repeat the steps above to update your local binary.
 
@@ -1394,7 +1399,7 @@ If the upstream library does not yet have a new version, watch the `tulir/whatsm
 
 ```bash
 # Check for other processes
-ps aux | grep whatsapp-cli
+ps aux | grep whatsapp
 
 # Check for stale lock files
 rm -f store/*.db-shm store/*.db-wal
@@ -1448,7 +1453,7 @@ EOF
 ```bash
 # Enable verbose logging (if implemented)
 export WHATSAPP_DEBUG=1
-whatsapp-cli chats list
+whatsapp chats list
 
 # Check SQLite directly
 sqlite3 store/messages.db "SELECT * FROM messages LIMIT 5;"
@@ -1536,7 +1541,7 @@ func (a *App) NewCommand(param string) string {
 }
 ```
 
-2. **Add routing in `main.go`:**
+2. **Add routing in `internal/cli/run.go`:**
 ```go
 case "newcommand":
     cmdFlags := flag.NewFlagSet("newcommand", flag.ExitOnError)
@@ -1604,7 +1609,7 @@ A: Not yet. The CLI currently gives read-only access to groups.
 A: Not in the current version. This feature is planned for a future release.
 
 **Q: Can I receive real-time messages?**
-A: Yes. Run `whatsapp-cli sync` to receive and store messages continuously. Run it in the background or in a tmux session.
+A: Yes. Run `whatsapp sync` to receive and store messages continuously. Run it in the background or in a tmux session.
 
 ### Technical
 
@@ -1618,7 +1623,7 @@ A: Yes, but QR code authentication needs terminal access. Use the `-it` flags fo
 A: The CLI respects system proxy settings. Set the `HTTP_PROXY` and `HTTPS_PROXY` environment variables.
 
 **Q: Can I access messages from before installing CLI?**
-A: Yes. When you run `whatsapp-cli sync`, it downloads message history from WhatsApp servers. The amount of history depends on how long WhatsApp retains it on its servers.
+A: Yes. When you run `whatsapp sync`, it downloads message history from WhatsApp servers. The amount of history depends on how long WhatsApp retains it on its servers.
 
 ### Privacy & Security
 

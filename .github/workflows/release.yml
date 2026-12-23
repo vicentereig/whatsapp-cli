@@ -57,15 +57,9 @@ jobs:
             export QEMU_LD_PREFIX=/usr/aarch64-linux-gnu
           fi
           BINARY="whatsapp-cli-linux-${{ matrix.arch }}"
-          go build -ldflags "-X main.version=${GITHUB_REF_NAME}" -o "dist/${BINARY}" .
+          go build -ldflags "-X main.version=${GITHUB_REF_NAME}" -o "dist/${BINARY}" ./cmd/whatsapp
           chmod +x "dist/${BINARY}"
-          if [ "${{ matrix.arch }}" = "arm64" ]; then
-            qemu-aarch64 "./dist/${BINARY}" version >/dev/null
-          else
-            "./dist/${BINARY}" version >/dev/null
-          fi
-          tar -C dist -czf "dist/${BINARY}.tar.gz" "${BINARY}"
-          rm "dist/${BINARY}"
+          bash .github/scripts/package.sh "${BINARY}"
           (cd dist && sha256sum "${BINARY}.tar.gz" > "${BINARY}.tar.gz.sha256")
       - name: Upload artifact
         uses: actions/upload-artifact@v7
@@ -74,8 +68,8 @@ jobs:
           path: dist/*
 
   build-macos:
-    name: Build macOS (universal)
-    runs-on: macos-14
+    name: Build macOS (arm64 and amd64)
+    runs-on: macos-latest
     needs: tests
     steps:
       - name: Checkout
@@ -92,11 +86,9 @@ jobs:
           export GOOS=darwin
           export GOARCH=arm64
           BINARY="whatsapp-cli-darwin-arm64"
-          go build -ldflags "-X main.version=${GITHUB_REF_NAME}" -o "dist/${BINARY}" .
+          go build -ldflags "-X main.version=${GITHUB_REF_NAME}" -o "dist/${BINARY}" ./cmd/whatsapp
           chmod +x "dist/${BINARY}"
-          "./dist/${BINARY}" version >/dev/null
-          tar -C dist -czf "dist/${BINARY}.tar.gz" "${BINARY}"
-          rm "dist/${BINARY}"
+          bash .github/scripts/package.sh "${BINARY}"
           (cd dist && shasum -a 256 "${BINARY}.tar.gz" > "${BINARY}.tar.gz.sha256")
       - name: Build amd64 (cross-compile)
         run: |
@@ -105,11 +97,9 @@ jobs:
           export GOOS=darwin
           export GOARCH=amd64
           BINARY="whatsapp-cli-darwin-amd64"
-          go build -ldflags "-X main.version=${GITHUB_REF_NAME}" -o "dist/${BINARY}" .
+          go build -ldflags "-X main.version=${GITHUB_REF_NAME}" -o "dist/${BINARY}" ./cmd/whatsapp
           chmod +x "dist/${BINARY}"
-          # Skip smoke test for cross-compiled binary (can't run amd64 on arm64)
-          tar -C dist -czf "dist/${BINARY}.tar.gz" "${BINARY}"
-          rm "dist/${BINARY}"
+          bash .github/scripts/package.sh "${BINARY}"
           (cd dist && shasum -a 256 "${BINARY}.tar.gz" > "${BINARY}.tar.gz.sha256")
       - name: Upload arm64 artifact
         uses: actions/upload-artifact@v7
@@ -145,11 +135,20 @@ jobs:
           $env:GOOS = "windows"
           $env:GOARCH = "amd64"
           $binary = "whatsapp-cli-windows-amd64.exe"
-          go build -ldflags "-X main.version=$env:GITHUB_REF_NAME" -o "dist/$binary" .
+          go build -ldflags "-X main.version=$env:GITHUB_REF_NAME" -o "dist/$binary" ./cmd/whatsapp
           & "dist/$binary" version | Out-Null
           $archive = "whatsapp-cli-windows-amd64.zip"
-          Compress-Archive -Path "dist/$binary" -DestinationPath "dist/$archive"
-          Remove-Item "dist/$binary"
+          Copy-Item "dist/$binary" dist/whatsapp.exe
+          Copy-Item "dist/$binary" dist/whatsapp-cli.exe
+          Compress-Archive -Path "dist/*.exe" -DestinationPath "dist/$archive"
+          Remove-Item "dist/*.exe"
+          Expand-Archive "dist/$archive" -DestinationPath smoke
+          foreach ($command in @("whatsapp", "whatsapp-cli")) {
+            $result = & "smoke/$command.exe" version | ConvertFrom-Json
+            if ($LASTEXITCODE -ne 0 -or $result.data.version -ne $env:GITHUB_REF_NAME) {
+              throw "Unexpected version for $command"
+            }
+          }
           $hash = (Get-FileHash "dist/$archive" -Algorithm SHA256).Hash.ToLower()
           "$hash  $archive" | Out-File -FilePath "dist/$archive.sha256" -Encoding utf8
       - name: Upload artifact
@@ -177,6 +176,7 @@ jobs:
           find release -type f -name '*.tar.gz' -exec mv {} release-files/ \;
           find release -type f -name '*.zip' -exec mv {} release-files/ \;
           find release -type f -name '*.sha256' -exec cat {} \; > release-files/checksums.txt
+          (cd release-files && sha256sum --strict -c checksums.txt)
       - name: Install cosign
         uses: sigstore/cosign-installer@v3
       - name: Sign artifacts
@@ -192,6 +192,7 @@ jobs:
       - name: Create GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
           assets=(
@@ -204,7 +205,7 @@ jobs:
           if gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1; then
             gh release upload "${GITHUB_REF_NAME}" "${assets[@]}" --clobber
           else
-            gh release create "${GITHUB_REF_NAME}" "${assets[@]}" --verify-tag --title "${GITHUB_REF_NAME}" --notes ""
+            gh release create "${GITHUB_REF_NAME}" "${assets[@]}" --verify-tag --title "${GITHUB_REF_NAME}" --generate-notes
           fi
 
   update-homebrew:
@@ -221,31 +222,20 @@ jobs:
 
       - name: Update formula
         run: |
+          set -euo pipefail
           VERSION="${GITHUB_REF_NAME#v}"
           BASE_URL="https://github.com/vicentereig/whatsapp-cli/releases/download/${GITHUB_REF_NAME}"
           FORMULA="homebrew-tap/Formula/whatsapp-cli.rb"
 
-          # Download checksums.txt and extract SHA256 values
-          CHECKSUMS=$(curl -sL "${BASE_URL}/checksums.txt")
-          DARWIN_AMD64=$(echo "$CHECKSUMS" | grep 'darwin-amd64' | awk '{print $1}')
-          DARWIN_ARM64=$(echo "$CHECKSUMS" | grep 'darwin-arm64' | awk '{print $1}')
-          LINUX_AMD64=$(echo "$CHECKSUMS" | grep 'linux-amd64' | awk '{print $1}')
-          LINUX_ARM64=$(echo "$CHECKSUMS" | grep 'linux-arm64' | awk '{print $1}')
-
-          # Update version
+          curl --retry 5 --retry-all-errors -fsSL "${BASE_URL}/checksums.txt" -o checksums.txt
           sed -i "s/version \".*\"/version \"${VERSION}\"/" "$FORMULA"
-
-          # Update SHA256 values (handles both placeholders and existing hashes)
-          sed -i "s/sha256 \"SHA256_DARWIN_AMD64\"/sha256 \"${DARWIN_AMD64}\"/" "$FORMULA"
-          sed -i "s/sha256 \"SHA256_DARWIN_ARM64\"/sha256 \"${DARWIN_ARM64}\"/" "$FORMULA"
-          sed -i "s/sha256 \"SHA256_LINUX_AMD64\"/sha256 \"${LINUX_AMD64}\"/" "$FORMULA"
-          sed -i "s/sha256 \"SHA256_LINUX_ARM64\"/sha256 \"${LINUX_ARM64}\"/" "$FORMULA"
-
-          # Also handle existing hashes (for subsequent releases)
-          sed -i "/darwin-amd64/,/sha256/{s/sha256 \"[a-f0-9]\{64\}\"/sha256 \"${DARWIN_AMD64}\"/}" "$FORMULA"
-          sed -i "/darwin-arm64/,/sha256/{s/sha256 \"[a-f0-9]\{64\}\"/sha256 \"${DARWIN_ARM64}\"/}" "$FORMULA"
-          sed -i "/linux-amd64/,/sha256/{s/sha256 \"[a-f0-9]\{64\}\"/sha256 \"${LINUX_AMD64}\"/}" "$FORMULA"
-          sed -i "/linux-arm64/,/sha256/{s/sha256 \"[a-f0-9]\{64\}\"/sha256 \"${LINUX_ARM64}\"/}" "$FORMULA"
+          for target in darwin-amd64 darwin-arm64 linux-amd64 linux-arm64; do
+            file="whatsapp-cli-${target}.tar.gz"
+            hash=$(awk -v file="$file" '$2 == file { print $1 }' checksums.txt)
+            [[ "$hash" =~ ^[0-9a-f]{64}$ ]]
+            sed -i "/$file/,/sha256/s/sha256 \"[a-f0-9]\{64\}\"/sha256 \"$hash\"/" "$FORMULA"
+            grep -F -A1 "$file" "$FORMULA" | grep -F "sha256 \"$hash\""
+          done
 
       - name: Commit and push
         working-directory: homebrew-tap
@@ -253,5 +243,5 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add Formula/whatsapp-cli.rb
-          git commit -m "Update whatsapp-cli to ${GITHUB_REF_NAME}"
+          git diff --staged --quiet || git commit -m "Update whatsapp-cli to ${GITHUB_REF_NAME}"
           git push
