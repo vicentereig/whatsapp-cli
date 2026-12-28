@@ -2,10 +2,10 @@
 
 > **For Humans & LLMs**: This document covers the WhatsApp CLI tool: installation, usage, the API reference, examples, architecture, and troubleshooting. Humans and large language models can both read it.
 
-**Version**: 1.3.2
+**Version**: 1.3.5
 **Repository**: https://github.com/vicentereig/whatsapp-cli
 **License**: MIT
-**Language**: Go 1.25+
+**Language**: Go 1.26+
 
 ---
 
@@ -57,7 +57,7 @@ WhatsApp CLI is a standalone command-line tool for WhatsApp. It uses the WhatsAp
 
 - **Operating System**: Linux, macOS, Windows
 - **Architecture**: x86_64, ARM64
-- **Go Version**: 1.25+ (for building from source)
+- **Go Version**: 1.26+ (for building from source)
 - **Storage**: ~50MB for binary + variable for message database
 - **Network**: Internet connection required
 - **WhatsApp Account**: Active WhatsApp account with smartphone
@@ -1376,20 +1376,19 @@ whatsapp --store /tmp/wa-test auth
 
 ### WhatsApp Web Version Bumps (405 / close 1006)
 
-WhatsApp sometimes requires a newer desktop or web build. When that happens, the bundled `whatsmeow` dependency logs `Client outdated (405)`. It then closes the websocket with code `1006`. As a result, `whatsapp-cli` stops right after you scan the QR code.
+WhatsApp can reject an outdated WhatsApp Web version before `whatsapp auth` displays a QR code. If you see `Client outdated (405)`, upgrade the CLI and retry from the same directory so the CLI uses your existing store.
 
-To fix it:
+For Homebrew, run `brew upgrade vicentereig/tap/whatsapp-cli`. Run `whatsapp version` to confirm the upgrade, then retry `whatsapp auth`.
 
-1. **Bump the dependency:**
-   ```bash
-   go get go.mau.fi/whatsmeow@latest
-   go mod tidy
-   ```
-2. **Rebuild the binary:**
-   ```bash
-   go build -o whatsapp ./cmd/whatsapp
-   ```
-3. **Verify:** Run `./whatsapp version`, then `./whatsapp auth` or `./whatsapp sync`. You will see `✓ Connected to WhatsApp` with no `Client outdated (405)` messages.
+If you build from source and the latest release still fails, try updating `whatsmeow` and rebuilding the CLI.
+
+```bash
+go get go.mau.fi/whatsmeow@latest
+go mod tidy
+go build -o whatsapp ./cmd/whatsapp
+```
+
+Run `./whatsapp auth` to check that the QR code appears. If you already have a linked session, run `./whatsapp sync` instead.
 
 If the upstream library does not yet have a new version, watch the `tulir/whatsmeow` issues for `Client outdated (405)` reports. Once a fix lands, repeat the steps above to update your local binary.
 
@@ -1670,6 +1669,6 @@ MIT License - see [LICENSE](LICENSE) file
 
 ---
 
-**Last Updated**: 2025-12-13
-**Version**: 1.3.2
+**Last Updated**: 2026-12-28
+**Version**: 1.3.5
 **Documentation**: https://github.com/vicentereig/whatsapp-cli/blob/main/README.md

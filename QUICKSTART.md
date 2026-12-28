@@ -2,6 +2,8 @@
 
 ## 1. Build
 
+Building from source requires Go 1.26 or later and a C compiler for SQLite.
+
 ```bash
 go build -o whatsapp ./cmd/whatsapp
 ```

@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## v1.3.5 - 2026-12-28
+
+- Fixed a `Client outdated (405)` error that prevented `whatsapp auth` from showing a QR code. The CLI now uses a newer WhatsApp Web version from `whatsmeow`.
+- Homebrew users can run `brew upgrade vicentereig/tap/whatsapp-cli` and retry `whatsapp auth` from the same directory. Keep your existing store.
+- Building from source now requires Go 1.26 or later.
+
 ## v1.3.4 - 2026-12-23
 
 - Run `whatsapp` or keep using `whatsapp-cli`. Homebrew and release archives include both commands. Upgrade with `brew upgrade vicentereig/tap/whatsapp-cli`.
