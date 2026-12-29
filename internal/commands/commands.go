@@ -31,14 +31,15 @@ type App struct {
 
 // NewApp creates a new App with production dependencies.
 func NewApp(storeDir, version string) (*App, error) {
-	cli, err := client.NewWAClient(storeDir)
+	dbPath := filepath.Join(storeDir, "messages.db")
+	st, err := store.NewMessageStore(dbPath)
 	if err != nil {
 		return nil, err
 	}
 
-	dbPath := filepath.Join(storeDir, "messages.db")
-	st, err := store.NewMessageStore(dbPath)
+	cli, err := client.NewWAClient(storeDir)
 	if err != nil {
+		st.Close()
 		return nil, err
 	}
 

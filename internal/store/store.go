@@ -138,49 +138,14 @@ func NewMessageStore(dbPath string) (*MessageStore, error) {
 		return nil, fmt.Errorf("failed to create directory: %v", err)
 	}
 
-	db, err := sql.Open("sqlite3", fmt.Sprintf("file:%s?_foreign_keys=on", dbPath))
+	db, err := sql.Open("sqlite3", fmt.Sprintf("file:%s?_foreign_keys=on&_busy_timeout=2000", dbPath))
 	if err != nil {
 		return nil, fmt.Errorf("failed to open database: %v", err)
 	}
 
-	// Create tables
-	_, err = db.Exec(`
-		CREATE TABLE IF NOT EXISTS chats (
-			jid TEXT PRIMARY KEY,
-			name TEXT,
-			last_message_time TIMESTAMP
-		);
-
-		CREATE TABLE IF NOT EXISTS messages (
-			id TEXT,
-			chat_jid TEXT,
-			sender TEXT,
-			content TEXT,
-			timestamp TIMESTAMP,
-			is_from_me BOOLEAN,
-			media_type TEXT,
-			filename TEXT,
-			url TEXT,
-			direct_path TEXT,
-			mime_type TEXT,
-			media_key BLOB,
-			file_sha256 BLOB,
-			file_enc_sha256 BLOB,
-			file_length INTEGER,
-			local_path TEXT,
-			downloaded_at TIMESTAMP,
-			PRIMARY KEY (id, chat_jid),
-			FOREIGN KEY (chat_jid) REFERENCES chats(jid)
-		);
-	`)
-	if err != nil {
+	if err := migrateArchive(db, archiveMigrations()); err != nil {
 		db.Close()
-		return nil, fmt.Errorf("failed to create tables: %v", err)
-	}
-
-	if err := ensureMessageColumns(db); err != nil {
-		db.Close()
-		return nil, err
+		return nil, fmt.Errorf("failed to initialize messages.db: %w", err)
 	}
 
 	return &MessageStore{db: db}, nil
@@ -189,54 +154,6 @@ func NewMessageStore(dbPath string) (*MessageStore, error) {
 // SetLIDResolver attaches a LID resolver for transparent LID<->phone JID mapping.
 func (s *MessageStore) SetLIDResolver(r *LIDResolver) {
 	s.lidResolver = r
-}
-
-func ensureMessageColumns(db *sql.DB) error {
-	required := map[string]string{
-		"direct_path":   "TEXT",
-		"mime_type":     "TEXT",
-		"local_path":    "TEXT",
-		"downloaded_at": "TIMESTAMP",
-	}
-
-	for column, columnType := range required {
-		exists, err := columnExists(db, "messages", column)
-		if err != nil {
-			return err
-		}
-		if !exists {
-			if _, err := db.Exec(fmt.Sprintf("ALTER TABLE messages ADD COLUMN %s %s", column, columnType)); err != nil {
-				// Ignore duplicate column errors for older SQLite versions that don't support IF NOT EXISTS.
-				if !strings.Contains(strings.ToLower(err.Error()), "duplicate") {
-					return fmt.Errorf("failed to add column %s: %w", column, err)
-				}
-			}
-		}
-	}
-	return nil
-}
-
-func columnExists(db *sql.DB, table, column string) (bool, error) {
-	rows, err := db.Query(fmt.Sprintf("PRAGMA table_info(%s)", table))
-	if err != nil {
-		return false, fmt.Errorf("failed to inspect table %s: %w", table, err)
-	}
-	defer rows.Close()
-
-	for rows.Next() {
-		var cid int
-		var name, colType string
-		var notNull, pk int
-		var dfltValue sql.NullString
-		if err := rows.Scan(&cid, &name, &colType, &notNull, &dfltValue, &pk); err != nil {
-			return false, fmt.Errorf("failed to scan schema info: %w", err)
-		}
-		if strings.EqualFold(name, column) {
-			return true, nil
-		}
-	}
-
-	return false, nil
 }
 
 func (s *MessageStore) Close() error {
@@ -302,7 +219,7 @@ func (s *MessageStore) StoreMessage(id, chatJID, sender, content string, timesta
 }
 
 func (s *MessageStore) ListMessages(params ListMessagesParams) ([]Message, error) {
-	query := `SELECT m.id, m.chat_jid, c.name, m.sender, m.content, m.timestamp, m.is_from_me, m.media_type
+	query := `SELECT m.id, m.chat_jid, c.name, m.sender, m.content, m.timestamp, m.is_from_me, COALESCE(m.media_type, '')
 	          FROM messages m JOIN chats c ON m.chat_jid = c.jid WHERE 1=1`
 	args := []interface{}{}
 
@@ -406,11 +323,11 @@ func (s *MessageStore) GetMessageForDownload(id string, chatJID *string) (Messag
 			m.content,
 			m.timestamp,
 			m.is_from_me,
-			m.media_type,
-			m.filename,
-			m.url,
-			m.direct_path,
-			m.mime_type,
+			COALESCE(m.media_type, ''),
+			COALESCE(m.filename, ''),
+			COALESCE(m.url, ''),
+			COALESCE(m.direct_path, ''),
+			COALESCE(m.mime_type, ''),
 			m.media_key,
 			m.file_sha256,
 			m.file_enc_sha256,

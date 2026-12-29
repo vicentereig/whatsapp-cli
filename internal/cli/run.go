@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/vicentereig/whatsapp-cli/internal/commands"
+	"github.com/vicentereig/whatsapp-cli/internal/output"
 )
 
 const Version = "1.3.5"
@@ -153,18 +154,18 @@ func Run(version string) {
 	// Create app
 	absStoreDir, err := filepath.Abs(storeDir)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, `{"success":false,"data":null,"error":"invalid store path: %v"}`+"\n", err)
+		fmt.Println(output.Error(fmt.Errorf("invalid store path: %w", err)))
 		os.Exit(1)
 	}
 
 	if err := checkStorePresence(command, absStoreDir); err != nil {
-		exitJSON(err.Error())
+		fmt.Println(output.Error(err))
+		os.Exit(1)
 	}
 
 	app, err := commands.NewApp(absStoreDir, version)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, `{"success":false,"data":null,"error":"Failed to initialize: %v"}
-`, err)
+		fmt.Println(output.Error(fmt.Errorf("Failed to initialize: %w", err)))
 		os.Exit(1)
 	}
 	defer app.Close()
