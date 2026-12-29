@@ -226,29 +226,15 @@ func (s *MessageStore) ListMessages(params ListMessagesParams) ([]Message, error
 		query += " AND m.sender = ?"
 		args = append(args, *params.Sender)
 	}
-	if params.ChatJID != nil {
-		resolvedJID := s.resolveLID(*params.ChatJID)
-		if s.lidResolver != nil {
-			// Also match the LID variant so queries by phone JID find LID-stored messages
-			lidJID := s.lidResolver.PhoneToLID(resolvedJID)
-			if lidJID != "" {
-				query += " AND m.chat_jid IN (?, ?)"
-				args = append(args, resolvedJID, lidJID)
-			} else {
-				query += " AND m.chat_jid = ?"
-				args = append(args, resolvedJID)
-			}
-		} else {
-			query += " AND m.chat_jid = ?"
-			args = append(args, resolvedJID)
-		}
-	}
+	filter, jids := s.chatFilter(params.ChatJID)
+	query += filter
+	args = append(args, jids...)
 	if params.Query != nil {
 		query += " AND LOWER(m.content) LIKE LOWER(?)"
 		args = append(args, "%"+*params.Query+"%")
 	}
 
-	query += " ORDER BY m.timestamp DESC LIMIT ? OFFSET ?"
+	query += " ORDER BY " + newestMessageFirst + " LIMIT ? OFFSET ?"
 	args = append(args, params.Limit, params.Page*params.Limit)
 
 	rows, err := s.db.Query(query, args...)
@@ -267,7 +253,7 @@ func (s *MessageStore) ListMessages(params ListMessagesParams) ([]Message, error
 		messages = append(messages, m)
 	}
 
-	return messages, nil
+	return messages, rows.Err()
 }
 
 func (s *MessageStore) SearchContacts(query string) ([]Contact, error) {
