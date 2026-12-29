@@ -13,6 +13,7 @@ import (
 	"go.mau.fi/whatsmeow/proto/waE2E"
 	"go.mau.fi/whatsmeow/proto/waWeb"
 	waStore "go.mau.fi/whatsmeow/store"
+	"go.mau.fi/whatsmeow/store/sqlstore"
 	waTypes "go.mau.fi/whatsmeow/types"
 	"go.mau.fi/whatsmeow/types/events"
 	"google.golang.org/protobuf/proto"
@@ -284,4 +285,27 @@ func TestWA4NewsletterPreservesOriginalTime(t *testing.T) {
 	require.True(t, d.IsEdit)
 	require.Equal(t, evt.NewsletterMeta.OriginalTS.UTC(), d.Timestamp)
 	require.Equal(t, evt.NewsletterMeta.EditTS.UTC(), d.EditedAt)
+}
+
+func TestWA8HistoryAcceptsMappedChatKey(t *testing.T) {
+	w, err := NewWAClient(t.TempDir())
+	require.NoError(t, err)
+	device := w.client.Store
+	container := device.Container.(*sqlstore.Container)
+	defer container.Close()
+	// An unpaired test device can use the same local mapping store as a paired one.
+	device.LIDs = container.LIDMap
+	lid := waTypes.NewJID("123", waTypes.HiddenUserServer)
+	phone := waTypes.NewJID("456", waTypes.DefaultUserServer)
+	require.NoError(t, device.LIDs.PutLIDMapping(t.Context(), lid, phone))
+	web := &waWeb.WebMessageInfo{Key: &waCommon.MessageKey{ID: new("ride")}, MessageTimestamp: new(uint64(100)), Message: &waE2E.Message{EventMessage: &waE2E.EventMessage{Name: new("Ride")}}}
+	for _, pair := range [][2]waTypes.JID{{lid, phone}, {phone, lid}} {
+		web.Key.RemoteJID = new(pair[1].String())
+		msg, err := w.ParseWebMessage(pair[0].String(), web)
+		require.NoError(t, err)
+		require.Equal(t, pair[0], msg.Info.Chat)
+		web.Key.RemoteJID = new("789@lid")
+		_, err = w.ParseWebMessage(pair[0].String(), web)
+		require.ErrorIs(t, err, ErrMalformedMessage)
+	}
 }
