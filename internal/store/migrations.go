@@ -22,6 +22,25 @@ type archiveMigration struct {
 func archiveMigrations() []archiveMigration {
 	return []archiveMigration{
 		{apply: adoptLegacyArchive}, // v1
+		{ddl: []string{ // v2
+			`CREATE TABLE message_details (
+				id TEXT NOT NULL, chat_jid TEXT NOT NULL,
+				kind TEXT NOT NULL CHECK (kind IN ('event','poll','text')),
+				revision_us INTEGER NOT NULL, source_id TEXT NOT NULL,
+				start_us INTEGER, canceled BOOLEAN,
+				details TEXT NOT NULL, revisions TEXT NOT NULL,
+				PRIMARY KEY (id, chat_jid),
+				FOREIGN KEY (id, chat_jid) REFERENCES messages(id, chat_jid) ON DELETE CASCADE
+			)`,
+			`CREATE INDEX details_by_start ON message_details(kind, start_us, id, chat_jid)`,
+			`CREATE INDEX details_by_chat ON message_details(chat_jid, kind, start_us, id)`,
+			// A patch can arrive before its target. Keep only the merged
+			// normalized fields, without inventing a sender or sent time.
+			`CREATE TABLE pending_edits (
+				id TEXT NOT NULL, chat_jid TEXT NOT NULL, patch TEXT NOT NULL,
+				PRIMARY KEY (id, chat_jid)
+			)`,
+		}},
 	}
 }
 

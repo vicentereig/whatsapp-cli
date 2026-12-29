@@ -244,3 +244,30 @@ func TestWA3ValidateVersionedObjectsBeforeOpenAndUpgrade(t *testing.T) {
 		})
 	}
 }
+
+func TestWA5StructuredSchema(t *testing.T) {
+	for _, initial := range []int{0, 1} {
+		t.Run(fmt.Sprintf("from v%d", initial), func(t *testing.T) {
+			path, db := archiveFixture(t, "")
+			if initial == 1 {
+				_, err := db.Exec(legacySchema + legacyRows + "UPDATE messages SET content='' WHERE chat_jid='b'")
+				require.NoError(t, err)
+				require.NoError(t, migrateArchive(db, archiveMigrations()[:1]))
+			}
+			require.NoError(t, migrateArchive(db, archiveMigrations()[:2]))
+			requireVersion(t, db, 2)
+			var n int
+			require.NoError(t, db.QueryRow("SELECT count(*) FROM message_details").Scan(&n))
+			require.Zero(t, n)
+			if initial == 1 {
+				require.NoError(t, db.QueryRow("SELECT count(*) FROM messages WHERE content=''").Scan(&n))
+				require.Equal(t, 1, n)
+			}
+			_, err := db.Exec("DROP INDEX details_by_chat")
+			require.NoError(t, err)
+			_, err = NewMessageStore(path)
+			require.ErrorContains(t, err, "missing archive objects")
+			requireVersion(t, db, 2)
+		})
+	}
+}
