@@ -47,6 +47,7 @@ type WAClient interface {
 	ResolveChatName(ctx context.Context, jid string, evt interface{}) string
 	DownloadMediaToFile(ctx context.Context, req types.MediaDownloadRequest, targetPath string) (int64, error)
 	ParseWebMessage(chat string, web *waWeb.WebMessageInfo) (*events.Message, error)
+	DecryptPollVote(ctx context.Context, evt *events.Message) (*waE2E.PollVoteMessage, error)
 	DecryptSecretEncryptedMessage(ctx context.Context, evt *events.Message) (*waE2E.Message, error)
 	StartSync(ctx context.Context, eventHandler func(interface{})) error
 }

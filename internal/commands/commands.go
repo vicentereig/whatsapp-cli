@@ -616,19 +616,11 @@ func (a *App) Sync(ctx context.Context) string {
 		}
 	}()
 
-	// Keep the event (including SourceWebMsg) in scope only during ingestion.
-	ingest := func(evt *events.Message, chatName string) {
-		d, err := client.DecodeMessage(ctx, evt, a.client.DecryptSecretEncryptedMessage)
-		if err != nil {
-			if errors.Is(err, client.ErrEditUnavailable) {
-				fmt.Fprintln(os.Stderr, "\nSkipping unavailable encrypted edit")
-			}
-			return
-		}
+	save := func(evt *events.Message, chatName string, d *types.MessageDetails) {
 		if d == nil {
 			return
 		}
-		if chatName == "" {
+		if chatName == "" && (d.Responses == nil || !d.Responses.Only) {
 			chatName = a.client.ResolveChatName(ctx, d.ChatJID, evt)
 			if chatName == "" {
 				chatName = d.ChatJID
@@ -647,6 +639,23 @@ func (a *App) Sync(ctx context.Context) string {
 			worker.Enqueue(mediaJob{messageID: d.ID, chatJID: result.ChatJID})
 		}
 		messageCount.Add(1)
+	}
+	// Keep the event (including SourceWebMsg) in scope only during ingestion.
+	ingest := func(evt *events.Message, chatName string) {
+		d, err := client.DecodeMessage(ctx, evt, a.client.DecryptSecretEncryptedMessage)
+		if err != nil {
+			if errors.Is(err, client.ErrEditUnavailable) {
+				fmt.Fprintln(os.Stderr, "\nSkipping unavailable encrypted edit")
+			}
+			return
+		}
+		if d == nil {
+			d = client.DecodeResponse(ctx, evt, a.client.DecryptPollVote)
+		}
+		if d == nil || d.Responses == nil {
+			d = client.HistoryResponses(evt.Info.Chat.String(), evt.SourceWebMsg, d)
+		}
+		save(evt, chatName, d)
 	}
 
 	eventHandler := func(evt interface{}) {
@@ -674,6 +683,7 @@ func (a *App) Sync(ctx context.Context) string {
 					}
 					web := item.GetMessage()
 					if web.GetMessage() == nil {
+						save(nil, chatName, client.HistoryResponses(conv.GetID(), web, nil))
 						continue
 					}
 					msg, err := a.client.ParseWebMessage(conv.GetID(), web)

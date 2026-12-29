@@ -83,6 +83,7 @@ type MockWAClient struct {
 	ResolveChatNameFunc               func(ctx context.Context, jid string, evt interface{}) string
 	DownloadMediaToFileFunc           func(ctx context.Context, req types.MediaDownloadRequest, targetPath string) (int64, error)
 	ParseWebMessageFunc               func(chat string, web *waWeb.WebMessageInfo) (*events.Message, error)
+	DecryptPollVoteFunc               func(context.Context, *events.Message) (*waE2E.PollVoteMessage, error)
 	DecryptSecretEncryptedMessageFunc func(ctx context.Context, evt *events.Message) (*waE2E.Message, error)
 	StartSyncFunc                     func(ctx context.Context, eventHandler func(interface{})) error
 }
@@ -161,4 +162,11 @@ func (m *MockWAClient) DecryptSecretEncryptedMessage(ctx context.Context, evt *e
 		return nil, errors.New("no mock edit key")
 	}
 	return m.DecryptSecretEncryptedMessageFunc(ctx, evt)
+}
+
+func (m *MockWAClient) DecryptPollVote(ctx context.Context, evt *events.Message) (*waE2E.PollVoteMessage, error) {
+	if m.DecryptPollVoteFunc == nil {
+		return nil, errors.New("no mock poll key")
+	}
+	return m.DecryptPollVoteFunc(ctx, evt)
 }
