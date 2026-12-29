@@ -15,12 +15,14 @@ func TestInstalledCommands(t *testing.T) {
 	output, err := build.CombinedOutput()
 	require.NoError(t, err, "%s", output)
 
+	var binaries []string
 	for _, name := range []string{"whatsapp", "whatsapp-cli"} {
+		if runtime.GOOS == "windows" {
+			name += ".exe"
+		}
+		path := filepath.Join(bin, name)
+		binaries = append(binaries, path)
 		t.Run(name, func(t *testing.T) {
-			if runtime.GOOS == "windows" {
-				name += ".exe"
-			}
-			path := filepath.Join(bin, name)
 			output, err := exec.Command(path, "version").CombinedOutput()
 			require.NoError(t, err)
 			require.JSONEq(t, `{"success":true,"data":{"version":"`+version+`"},"error":null}`, string(output))
@@ -30,7 +32,9 @@ func TestInstalledCommands(t *testing.T) {
 			require.Contains(t, string(help), "Usage:\n  whatsapp <command>")
 			require.Contains(t, string(help), "events list")
 			require.Contains(t, string(help), "polls list")
+			t.Run("WA8FutureArchive", func(t *testing.T) { testFutureArchive(t, path) })
 			t.Run("WA7Discovery", func(t *testing.T) { testDiscovery(t, path) })
 		})
 	}
+	t.Run("WA8RideArchive", func(t *testing.T) { testRideArchive(t, binaries) })
 }

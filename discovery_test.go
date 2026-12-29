@@ -20,6 +20,11 @@ import (
 // Both entry points must emit exactly one JSON envelope, even on failure.
 func runArchiveCommand(t *testing.T, path, dir string, success bool, args ...string) json.RawMessage {
 	t.Helper()
+	return archiveResult(t, path, dir, success, "", args...)["data"]
+}
+
+func archiveResult(t *testing.T, path, dir string, success bool, wantStderr string, args ...string) map[string]json.RawMessage {
+	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, path, append(args, "--store", dir)...)
@@ -28,7 +33,7 @@ func runArchiveCommand(t *testing.T, path, dir string, success bool, args ...str
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	out, err := cmd.Output()
-	require.Empty(t, stderr.String(), args)
+	require.Equal(t, wantStderr, stderr.String(), args)
 	require.NotContains(t, string(out), "private")
 	var fields map[string]json.RawMessage
 	require.NoError(t, json.Unmarshal(out, &fields), "%s: %s", args, out)
@@ -48,7 +53,7 @@ func runArchiveCommand(t *testing.T, path, dir string, success bool, args ...str
 		require.NoError(t, json.Unmarshal(fields["error"], &msg))
 		require.NotEmpty(t, msg)
 	}
-	return fields["data"]
+	return fields
 }
 
 func testDiscovery(t *testing.T, path string) {
