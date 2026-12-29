@@ -17,6 +17,7 @@ type MockMessageStore struct {
 	ListMessagesFunc          func(params store.ListMessagesParams) ([]store.Message, error)
 	SearchContactsFunc        func(query string) ([]store.Contact, error)
 	ListChatsFunc             func(params store.ListChatsParams) ([]store.Chat, error)
+	IngestMessageFunc         func(string, types.MessageDetails) (store.IngestResult, error)
 	StoreChatFunc             func(jid, name string, lastMessageTime time.Time) error
 	StoreMessageFunc          func(id, chatJID, sender, content string, timestamp time.Time, isFromMe bool, mediaType, filename, url, directPath, mimeType string, mediaKey, fileSHA256, fileEncSHA256 []byte, fileLength uint64) error
 	GetMessageForDownloadFunc func(id string, chatJID *string) (store.MessageDownloadInfo, error)
@@ -43,6 +44,13 @@ func (m *MockMessageStore) ListChats(params store.ListChatsParams) ([]store.Chat
 		return m.ListChatsFunc(params)
 	}
 	return nil, nil
+}
+
+func (m *MockMessageStore) IngestMessage(name string, d types.MessageDetails) (store.IngestResult, error) {
+	if m.IngestMessageFunc != nil {
+		return m.IngestMessageFunc(name, d)
+	}
+	return store.IngestResult{ChatJID: d.ChatJID, Written: true}, nil
 }
 
 func (m *MockMessageStore) StoreChat(jid, name string, lastMessageTime time.Time) error {

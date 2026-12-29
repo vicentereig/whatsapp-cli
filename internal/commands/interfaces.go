@@ -29,6 +29,7 @@ type MessageStore interface {
 	ListMessages(params store.ListMessagesParams) ([]store.Message, error)
 	SearchContacts(query string) ([]store.Contact, error)
 	ListChats(params store.ListChatsParams) ([]store.Chat, error)
+	IngestMessage(name string, d types.MessageDetails) (store.IngestResult, error)
 	StoreChat(jid, name string, lastMessageTime time.Time) error
 	StoreMessage(id, chatJID, sender, content string, timestamp time.Time, isFromMe bool,
 		mediaType, filename, url, directPath, mimeType string,

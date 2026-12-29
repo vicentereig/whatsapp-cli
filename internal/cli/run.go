@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"encoding/json"
 	"flag"
 	"fmt"
 	"os"
@@ -168,23 +169,14 @@ func Run(version string) {
 		fmt.Println(output.Error(fmt.Errorf("Failed to initialize: %w", err)))
 		os.Exit(1)
 	}
-	defer app.Close()
-
-	// Use different timeout for sync command
-	var ctx context.Context
-	var cancel context.CancelFunc
 	if command == "sync" {
-		// For sync, use signal-based cancellation
-		ctx, cancel = context.WithCancel(context.Background())
-		sigChan := make(chan os.Signal, 1)
-		signal.Notify(sigChan, os.Interrupt, syscall.SIGTERM)
-		go func() {
-			<-sigChan
-			cancel()
-		}()
-	} else {
-		ctx, cancel = context.WithTimeout(context.Background(), defaultTimeout)
+		if !runSync(app) {
+			os.Exit(1)
+		}
+		return
 	}
+	defer app.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), defaultTimeout)
 	defer cancel()
 
 	var result string
@@ -192,9 +184,6 @@ func Run(version string) {
 	switch command {
 	case "auth":
 		result = app.Auth(ctx)
-
-	case "sync":
-		result = app.Sync(ctx)
 
 	case "messages":
 		subcommand := requireSubcommand(args, "messages", []string{"list", "search"})
@@ -290,4 +279,16 @@ func Run(version string) {
 	}
 
 	fmt.Println(result)
+}
+
+// Close the archive before Run exits nonzero. Keep the command's JSON
+// envelope on stdout for scripts that inspect the failure.
+func runSync(app *commands.App) bool {
+	defer app.Close()
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	result := app.Sync(ctx)
+	fmt.Println(result)
+	var status output.Result
+	return json.Unmarshal([]byte(result), &status) == nil && status.Success
 }

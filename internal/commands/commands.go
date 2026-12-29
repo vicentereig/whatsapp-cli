@@ -601,7 +601,18 @@ func (w *mediaDownloadWorker) Stop() {
 
 // Sync connects to WhatsApp and continuously syncs messages to the database
 func (a *App) Sync(ctx context.Context) string {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	var handlers sync.RWMutex
 	var messageCount atomic.Int64
+	var firstFailure sync.Once
+	var writeErr error
+	failWrite := func(err error) {
+		firstFailure.Do(func() {
+			writeErr = err
+			cancel()
+		})
+	}
 
 	version := a.version
 	if strings.TrimSpace(version) == "" {
@@ -639,32 +650,27 @@ func (a *App) Sync(ctx context.Context) string {
 			}
 		}
 
-		// The legacy upsert cannot merge deltas or preserve the original
-		// timestamp. Leave edits to the revision-aware archive writer.
-		if d.IsEdit {
+		result, err := a.store.IngestMessage(chatName, *d)
+		if err != nil {
+			failWrite(err)
 			return
 		}
-		var media types.MediaInfo
-		if d.Media != nil {
-			media = *d.Media
-		}
-		if err := a.store.StoreChat(d.ChatJID, chatName, d.Timestamp); err != nil {
-			fmt.Fprintln(os.Stderr, "\nFailed to store chat")
+		if !result.Written {
 			return
 		}
-		if err := a.store.StoreMessage(d.ID, d.ChatJID, d.Sender, d.Content, d.Timestamp, d.IsFromMe,
-			media.Type, media.Filename, media.URL, media.DirectPath, media.MimeType,
-			media.MediaKey, media.FileSHA256, media.FileEncSHA256, media.FileLength); err != nil {
-			fmt.Fprintln(os.Stderr, "\nFailed to store message")
-			return
-		}
-		if media.DirectPath != "" && len(media.MediaKey) > 0 {
-			worker.Enqueue(mediaJob{messageID: d.ID, chatJID: d.ChatJID})
+		if result.QueueMedia {
+			worker.Enqueue(mediaJob{messageID: d.ID, chatJID: result.ChatJID})
 		}
 		messageCount.Add(1)
 	}
 
 	eventHandler := func(evt interface{}) {
+		handlers.RLock()
+		defer handlers.RUnlock()
+		if ctx.Err() != nil {
+			return
+		}
+
 		switch v := evt.(type) {
 		case *events.Message:
 			ingest(v, "")
@@ -678,6 +684,9 @@ func (a *App) Sync(ctx context.Context) string {
 			for _, conv := range conversations {
 				chatName := conv.GetName()
 				for _, item := range conv.GetMessages() {
+					if ctx.Err() != nil {
+						return
+					}
 					web := item.GetMessage()
 					if web.GetMessage() == nil {
 						continue
@@ -708,12 +717,24 @@ func (a *App) Sync(ctx context.Context) string {
 
 	// Start syncing
 	fmt.Fprintln(os.Stderr, "🚀 Starting WhatsApp sync...")
-	if err := a.client.StartSync(ctx, eventHandler); err != nil {
-		return output.Error(err)
+	startErr := a.client.StartSync(ctx, eventHandler)
+	if startErr == nil {
+		<-ctx.Done()
+	} else {
+		cancel()
 	}
 
-	// Wait for context cancellation (Ctrl+C)
-	<-ctx.Done()
+	// Wait for in-flight transactions and their post-commit work before
+	// reporting the count or letting Close tear down the archive. Later
+	// callbacks see the canceled context and return immediately.
+	handlers.Lock()
+	defer handlers.Unlock()
+	if writeErr != nil {
+		return output.Error(fmt.Errorf("sync failed (messages committed %d): %w", messageCount.Load(), writeErr))
+	}
+	if startErr != nil {
+		return output.Error(startErr)
+	}
 
 	fmt.Fprintf(os.Stderr, "\n\n✓ Sync completed. Total messages synced: %d\n", messageCount.Load())
 
