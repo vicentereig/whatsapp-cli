@@ -9,13 +9,19 @@ import (
 	"time"
 )
 
-type archiveMigration func(context.Context, *sql.Conn) error
+// New side tables and indexes use one canonical CREATE statement each.
+// SQLite stores these statements in sqlite_schema. Keep them immutable,
+// with a plain CREATE TABLE/INDEX prefix and no IF NOT EXISTS.
+type archiveMigration struct {
+	apply func(context.Context, *sql.Conn) error
+	ddl   []string
+}
 
 // Append only. Entry i upgrades user_version i to i+1. Return a fresh list
 // so a caller cannot change the migrations used by another opener.
 func archiveMigrations() []archiveMigration {
 	return []archiveMigration{
-		adoptLegacyArchive, // v1
+		{apply: adoptLegacyArchive}, // v1
 	}
 }
 
@@ -44,7 +50,7 @@ func migrateArchive(db *sql.DB, steps []archiveMigration) error {
 		return err
 	}
 	if v == len(steps) {
-		return checkArchiveTables(ctx, conn, v)
+		return checkArchiveSchema(ctx, conn, steps[:v])
 	}
 
 	// Reserve the writer before deciding which migrations to run. Another
@@ -65,13 +71,23 @@ func migrateArchive(db *sql.DB, steps []archiveMigration) error {
 		return err
 	}
 	if v > 0 {
-		if err := checkArchiveTables(ctx, conn, v); err != nil {
+		if err := checkArchiveSchema(ctx, conn, steps[:v]); err != nil {
 			return err
 		}
 	}
 	for i := v; i < len(steps); i++ {
-		if err := steps[i](ctx, conn); err != nil {
-			return fmt.Errorf("migrate schema to v%d: %w", i+1, err)
+		if apply := steps[i].apply; apply != nil {
+			if err := apply(ctx, conn); err != nil {
+				return fmt.Errorf("migrate schema to v%d: %w", i+1, err)
+			}
+		}
+		for _, stmt := range steps[i].ddl {
+			if _, err := conn.ExecContext(ctx, stmt); err != nil {
+				return fmt.Errorf("create schema v%d: %w", i+1, err)
+			}
+		}
+		if err := checkArchiveSchema(ctx, conn, steps[:i+1]); err != nil {
+			return fmt.Errorf("validate schema v%d: %w", i+1, err)
 		}
 		if _, err := conn.ExecContext(ctx, fmt.Sprintf("PRAGMA user_version = %d", i+1)); err != nil {
 			return fmt.Errorf("record schema v%d: %w", i+1, err)
@@ -85,6 +101,43 @@ func migrateArchive(db *sql.DB, steps []archiveMigration) error {
 		fmt.Fprintf(os.Stderr, "messages.db schema upgraded from v%d to v%d\n", v, len(steps))
 	}
 	return nil
+}
+
+// Validate the declared version before accepting writes or running a later
+// migration. Legacy tables have several valid column orders, so inspect
+// them structurally. Only accept additional objects created by our steps.
+func checkArchiveSchema(ctx context.Context, conn *sql.Conn, steps []archiveMigration) error {
+	expected := make(map[string]bool)
+	for _, step := range steps {
+		for _, stmt := range step.ddl {
+			expected[strings.TrimSuffix(strings.TrimSpace(stmt), ";")] = true
+		}
+	}
+	rows, err := conn.QueryContext(ctx, `SELECT type, name, sql FROM sqlite_schema WHERE name NOT GLOB 'sqlite_*'`)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var kind, name, ddl string
+		if err := rows.Scan(&kind, &name, &ddl); err != nil {
+			return err
+		}
+		if kind == "table" && (name == "chats" || name == "messages") {
+			continue
+		}
+		if !expected[ddl] {
+			return fmt.Errorf("unexpected or incompatible archive object %q", name)
+		}
+		delete(expected, ddl)
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	if len(expected) != 0 {
+		return fmt.Errorf("missing archive objects for schema v%d", len(steps))
+	}
+	return checkArchiveTables(ctx, conn, len(steps))
 }
 
 func adoptLegacyArchive(ctx context.Context, conn *sql.Conn) error {
@@ -143,6 +196,19 @@ func checkArchiveTables(ctx context.Context, conn *sql.Conn, version int) error 
 	}
 	var missing []column
 	for table, want := range map[string][]column{"chats": chats, "messages": messages} {
+		// table_xinfo omits collations and additional UNIQUE constraints.
+		// Either can collapse distinct WhatsApp IDs during an upsert.
+		var validKey bool
+		if err := conn.QueryRowContext(ctx, `
+            SELECT count(*) = 1 AND count(*) FILTER (WHERE origin='pk'
+                AND NOT EXISTS (SELECT 1 FROM pragma_index_xinfo(idx.name)
+                                WHERE "key" AND coll != 'BINARY' COLLATE NOCASE)) = 1
+            FROM pragma_index_list(?) AS idx WHERE "unique"`, table).Scan(&validKey); err != nil {
+			return err
+		}
+		if !validKey {
+			return fmt.Errorf("incompatible archive key in %s", table)
+		}
 		rows, err := conn.QueryContext(ctx, `
 			SELECT name,type,pk,"notnull",dflt_value,hidden FROM pragma_table_xinfo(?)`, table)
 		if err != nil {
@@ -162,10 +228,6 @@ func checkArchiveTables(ctx context.Context, conn *sql.Conn, version int) error 
 			}
 			spec, ok := expected[c.name]
 			if !ok {
-				// Later migrations may add columns to the v1 tables.
-				if version > 1 {
-					continue
-				}
 				return fmt.Errorf("unexpected column in %s", table)
 			}
 			if notNull != 0 || hidden != 0 || def.Valid || !strings.EqualFold(c.kind, spec.kind) || c.pk != spec.pk {

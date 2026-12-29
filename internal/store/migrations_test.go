@@ -110,6 +110,10 @@ func TestWA3RejectUnknownArchiveUnchanged(t *testing.T) {
 		"unknown":             "CREATE TABLE unrelated (id INTEGER)",
 		"partial":             "CREATE TABLE chats (jid TEXT PRIMARY KEY, name TEXT, last_message_time TIMESTAMP)",
 		"missing column":      strings.Replace(legacySchema, "sender TEXT,", "", 1),
+		"nocase id":           strings.Replace(legacySchema, "id TEXT, chat_jid", "id TEXT COLLATE NOCASE, chat_jid", 1),
+		"nocase chat":         strings.Replace(legacySchema, "jid TEXT PRIMARY", "jid TEXT COLLATE NOCASE PRIMARY", 1),
+		"rtrim composite":     strings.Replace(legacySchema, "PRIMARY KEY (id, chat_jid)", "PRIMARY KEY (id, chat_jid COLLATE RTRIM)", 1),
+		"extra unique":        strings.Replace(legacySchema, "id TEXT, chat_jid", "id TEXT UNIQUE, chat_jid", 1),
 		"bad key":             strings.Replace(legacySchema, "PRIMARY KEY (id, chat_jid)", "PRIMARY KEY (chat_jid, id)", 1),
 		"bad reference":       strings.Replace(legacySchema, "REFERENCES chats(jid)", "REFERENCES chats(name)", 1),
 		"missing reference":   strings.Replace(legacySchema, ", FOREIGN KEY (chat_jid) REFERENCES chats(jid)", "", 1),
@@ -194,7 +198,7 @@ func TestWA3RollbackAndRetry(t *testing.T) {
 					INSERT INTO messages (id,chat_jid) VALUES ('bad','unknown');`)
 				return err
 			}
-			err := migrateArchive(db, append(archiveMigrations(), inject))
+			err := migrateArchive(db, append(archiveMigrations(), archiveMigration{apply: inject}))
 			require.ErrorContains(t, err, stage)
 			requireVersion(t, db, 0)
 			var n int
@@ -207,6 +211,36 @@ func TestWA3RollbackAndRetry(t *testing.T) {
 			msgs, err := s.ListMessages(ListMessagesParams{Limit: 10})
 			require.NoError(t, err)
 			require.Len(t, msgs, 2)
+		})
+	}
+}
+
+func TestWA3ValidateVersionedObjectsBeforeOpenAndUpgrade(t *testing.T) {
+	fixture := archiveMigration{ddl: []string{
+		"CREATE TABLE detail (id TEXT PRIMARY KEY, title TEXT)",
+		"CREATE INDEX detail_title ON detail(title)",
+	}}
+	steps := []archiveMigration{archiveMigrations()[0], fixture}
+	for _, tc := range []struct {
+		name, change string
+		version      int
+	}{
+		{"unexpected trigger", "CREATE TRIGGER wipe AFTER INSERT ON messages BEGIN DELETE FROM messages; END", 1},
+		{"missing table", "DROP TABLE detail", 2},
+		{"missing index", "DROP INDEX detail_title", 2},
+		{"changed layout", "ALTER TABLE detail ADD COLUMN extra TEXT", 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, db := archiveFixture(t, legacySchema+legacyRows)
+			require.NoError(t, migrateArchive(db, steps[:tc.version]))
+			_, err := db.Exec(tc.change)
+			require.NoError(t, err)
+			require.Error(t, migrateArchive(db, steps[:tc.version]))
+			require.Error(t, migrateArchive(db, append(steps, archiveMigration{ddl: []string{"CREATE TABLE later (id TEXT)"}})))
+			requireVersion(t, db, tc.version)
+			var count int
+			require.NoError(t, db.QueryRow("SELECT count(*) FROM messages").Scan(&count))
+			require.Equal(t, 2, count)
 		})
 	}
 }
