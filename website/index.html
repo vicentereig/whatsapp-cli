@@ -23,7 +23,7 @@
   <link rel="preload" href="fonts/space-grotesk-latin-700.woff2?v=manual-1" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="tokens.css?v=manual-1">
   <link rel="stylesheet" href="style.css?v=1.4.0">
-  <script src="demo.js?v=1.4.0" defer></script>
+  <script src="demo.js?v=1.4.0-2" defer></script>
 </head>
 <body id="top">
   <a class="skip-link" href="#main">Skip to content</a>
@@ -79,7 +79,7 @@
       <header>
         <h2>Events and polls</h2>
         <p>When does the ride start? Find the invitation by venue, check if it was canceled and see how the group voted on the route.</p>
-        <p>Search and lists work offline. They never send a vote or RSVP. You see only the responses saved locally. If votes or RSVPs are unavailable, the count is unknown.</p>
+        <p>Search and lists work offline. They never send a vote or RSVP. Counts cover only locally observed responses and can be partial. A <code>null</code> count means unknown. Encrypted live RSVPs require readable history.</p>
       </header>
       <div>
         <div class="terminal" data-terminal>
@@ -109,9 +109,9 @@
           <tr><th scope="row"><code>sync</code></th><td>Sync messages until you press <kbd>Ctrl+C</kbd>.</td></tr>
           <tr><th scope="row"><code>chats list</code></th><td>List chats by recent activity.<code><span>[--query TEXT]</span> <span>[--limit N]</span> <span>[--page N]</span></code></td></tr>
           <tr><th scope="row"><code>messages list</code></th><td>Read messages, newest first.<code>[--chat JID] [--limit N] [--page N]</code></td></tr>
-          <tr><th scope="row"><code>messages search</code></th><td>Search saved messages, including event names, venues, poll questions and choices.<code>--query TEXT [--limit N] [--page N]</code></td></tr>
-          <tr><th scope="row"><code>events list</code></th><td><p>List events by scheduled start, earliest first. Canceled events are flagged. Filter by start time from <code>--after</code> (inclusive) to <code>--before</code> (exclusive). Use RFC 3339 times with offsets.</p><code>[--chat JID] [--limit N] [--page N]</code><code>[--after TIME] [--before TIME]</code></td></tr>
-          <tr><th scope="row"><code>polls list</code></th><td>List poll questions and choices, newest poll first.<code>[--chat JID] [--limit N] [--page N]</code></td></tr>
+          <tr><th scope="row"><code>messages search</code></th><td>Search saved messages, including event names, venues, poll questions and choices.<code><span>--query TEXT</span> <span>[--chat JID]</span> <span>[--limit N]</span> <span>[--page N]</span></code></td></tr>
+          <tr><th scope="row"><code>events list</code></th><td><p>List events by scheduled start, earliest first. The message timestamp tells you when the invitation was sent. Canceled events stay visible. Filter by start from <code>--after</code> (inclusive) to <code>--before</code> (exclusive). Use RFC 3339 with an offset or <code>Z</code>. Events with unknown starts appear last only without time filters.</p><code>[--chat JID] [--limit N] [--page N]</code><code>[--after TIME] [--before TIME]</code></td></tr>
+          <tr><th scope="row"><code>polls list</code></th><td>List poll questions and choices, newest poll first. One voter can choose multiple options.<code>[--chat JID] [--limit N] [--page N]</code></td></tr>
           <tr><th scope="row"><code>contacts search</code></th><td>Find contacts by name or number.<code>--query TEXT</code></td></tr>
           <tr><th scope="row"><code>send</code></th><td>Send text or an image.<code><span>--to RECIPIENT</span> <span>--message TEXT</span></code><code><span>--to RECIPIENT</span> <span>--image PATH</span> <span>[--caption TEXT]</span></code></td></tr>
           <tr><th scope="row"><code>media download</code></th><td>Save an attachment.<code><span>--message-id ID</span> <span>[--chat JID]</span> <span>[--output PATH]</span></code></td></tr>
@@ -131,7 +131,7 @@
           <code id="upgrade-cmd">brew upgrade vicentereig/tap/whatsapp-cli</code>
           <button class="copy-btn" data-copy-target="upgrade-cmd" aria-label="Copy Homebrew upgrade command">Copy</button>
         </div>
-        <p>After upgrading with Homebrew, check <code>whatsapp version</code>. Restart <code>whatsapp sync</code> with the same store. The first command to open <code>messages.db</code>, even a search, upgrades it automatically.</p>
+        <p>After upgrading with Homebrew, check <code>whatsapp version</code>. Restart <code>whatsapp sync</code> with the same <code>--store</code> directory. The first command to open <code>messages.db</code>, even a search, upgrades it automatically.</p>
         <p>Some older versions saved invitations and polls as blank messages. Upgrading preserves those rows. The missing details become searchable only if WhatsApp delivers the originals again.</p>
       </div>
     </section>

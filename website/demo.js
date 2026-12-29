@@ -9,9 +9,10 @@
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   /* ---------- Transcript data ---------- */
-  /* whatsapp-cli's own documented `sync` progress output (README § Command: sync). */
+  // Selected progress lines from App.Sync on stderr.
   const SYNC_LINES = [
     "$ whatsapp sync",
+    "ℹ️  whatsapp version: v1.4.0",
     "\u{1F680} Starting WhatsApp sync...",
     "✓ Connected to WhatsApp",
     "\u{1F504} Listening for messages... (Press Ctrl+C to stop)",
@@ -29,11 +30,12 @@
     "$ whatsapp events list",
     "# Sunday ride · East Gate",
     "# Starts 2027-01-10 09:00 +01:00",
-    "# Not canceled",
-    "# RSVPs unavailable",
+    "# Canceled: false",
+    "# RSVPs unavailable (total: null)",
     "",
     "$ whatsapp polls list",
     "# Which route should we take?",
+    "# 8 observed voters",
     "# River path (6 votes)",
     "# Hill loop (3 votes)",
   ];

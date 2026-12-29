@@ -58,11 +58,14 @@ for (const width of [320, 390, 1280]) {
     const replay = await panel.innerText();
     assert.ok(replay.startsWith("$ " + await page.locator("#search-cmd").innerText()));
     assert.match(replay, /# Sunday ride at East Gate/);
-    assert.match(replay, /\$ whatsapp events list[\s\S]*Starts .*\+01:00[\s\S]*RSVPs unavailable/);
-    assert.match(replay, /\$ whatsapp polls list[\s\S]*River path .*votes/);
+    assert.match(replay, /\$ whatsapp events list[\s\S]*Starts .*\+01:00[\s\S]*RSVPs unavailable \(total: null\)/);
+    assert.match(replay, /\$ whatsapp polls list[\s\S]*8 observed voters[\s\S]*River path .*votes/);
     assert.match(await page.locator("#demo .caption").innerText(), /Illustrative.*fictional.*summarize/);
     assert.ok(await panel.evaluate(el => el.scrollWidth <= el.clientWidth));
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    const searchFlags = page.getByRole("row", { name: /^messages search/ }).locator("td code span");
+    assert.deepEqual(await searchFlags.evaluateAll(flags => flags.map(flag => flag.getClientRects().length)),
+      [1, 1, 1, 1], "Each search flag should wrap with its argument");
     if (process.env.WEBSITE_SCREENSHOTS) {
       await page.screenshot({
         path: join(process.env.WEBSITE_SCREENSHOTS, `manual-${width}.png`),
@@ -94,6 +97,7 @@ test("keyboard users can copy each command and read both replays without motion"
   await sync.focus();
   const panel = page.getByRole("tabpanel");
   await panel.getByText(/Sync completed/).waitFor({ timeout: 1500 });
+  assert.match(await panel.innerText(), /whatsapp version: v1\.4\.0/);
   await sync.press("ArrowRight");
   assert.match(await panel.innerText(), /whatsapp events list/);
   assert.equal(await page.locator('[role="tab"]:focus').getAttribute("aria-selected"), "true");
@@ -130,6 +134,9 @@ test("v1.4.0 manual links to the release and documents local discovery limits", 
     has: page.getByRole("rowheader", { name: command, exact: true }),
   }).locator("td > code").allTextContents();
   const pagination = "[--chat JID] [--limit N] [--page N]";
+  assert.deepEqual(await options("messages search"), ["--query TEXT " + pagination]);
+  assert.match(await page.locator("#demo header").innerText(), /partial.*null.*unknown.*RSVPs require readable history/);
+  assert.match(await page.getByRole("row", { name: /^events list/ }).innerText(), /scheduled start.*timestamp.*inclusive.*exclusive.*unknown starts/);
   assert.deepEqual(await options("events list"), [pagination, "[--after TIME] [--before TIME]"]);
   assert.deepEqual(await options("polls list"), [pagination]);
 });
