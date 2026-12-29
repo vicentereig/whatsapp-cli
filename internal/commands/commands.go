@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/vicentereig/whatsapp-cli/internal/client"
@@ -600,7 +601,7 @@ func (w *mediaDownloadWorker) Stop() {
 
 // Sync connects to WhatsApp and continuously syncs messages to the database
 func (a *App) Sync(ctx context.Context) string {
-	messageCount := 0
+	var messageCount atomic.Int64
 
 	version := a.version
 	if strings.TrimSpace(version) == "" {
@@ -619,188 +620,82 @@ func (a *App) Sync(ctx context.Context) string {
 		}
 	}()
 
-	// Create event handler
+	// Keep the event (including SourceWebMsg) in scope only during ingestion.
+	ingest := func(evt *events.Message, chatName string) {
+		d, err := client.DecodeMessage(ctx, evt, a.client.DecryptSecretEncryptedMessage)
+		if err != nil {
+			if errors.Is(err, client.ErrEditUnavailable) {
+				fmt.Fprintln(os.Stderr, "\nSkipping unavailable encrypted edit")
+			}
+			return
+		}
+		if d == nil {
+			return
+		}
+		if chatName == "" {
+			chatName = a.client.ResolveChatName(ctx, d.ChatJID, evt)
+			if chatName == "" {
+				chatName = d.ChatJID
+			}
+		}
+
+		// The legacy upsert cannot merge deltas or preserve the original
+		// timestamp. Leave edits to the revision-aware archive writer.
+		if d.IsEdit {
+			return
+		}
+		var media types.MediaInfo
+		if d.Media != nil {
+			media = *d.Media
+		}
+		if err := a.store.StoreChat(d.ChatJID, chatName, d.Timestamp); err != nil {
+			fmt.Fprintln(os.Stderr, "\nFailed to store chat")
+			return
+		}
+		if err := a.store.StoreMessage(d.ID, d.ChatJID, d.Sender, d.Content, d.Timestamp, d.IsFromMe,
+			media.Type, media.Filename, media.URL, media.DirectPath, media.MimeType,
+			media.MediaKey, media.FileSHA256, media.FileEncSHA256, media.FileLength); err != nil {
+			fmt.Fprintln(os.Stderr, "\nFailed to store message")
+			return
+		}
+		if media.DirectPath != "" && len(media.MediaKey) > 0 {
+			worker.Enqueue(mediaJob{messageID: d.ID, chatJID: d.ChatJID})
+		}
+		messageCount.Add(1)
+	}
+
 	eventHandler := func(evt interface{}) {
 		switch v := evt.(type) {
 		case *events.Message:
-			// Extract message details
-			details := client.HandleMessage(v)
-			id := details.ID
-			chatJID := details.ChatJID
-			sender := details.Sender
-			content := details.Content
-			msgTime := details.Timestamp
-			isFromMe := details.IsFromMe
-			mediaType := ""
-			filename := ""
-			url := ""
-			directPath := ""
-			mimeType := ""
-			var mediaKey, fileSHA256, fileEncSHA256 []byte
-			var fileLength uint64
-
-			if details.Media != nil {
-				mediaType = details.Media.Type
-				filename = details.Media.Filename
-				url = details.Media.URL
-				directPath = details.Media.DirectPath
-				mimeType = details.Media.MimeType
-				mediaKey = details.Media.MediaKey
-				fileSHA256 = details.Media.FileSHA256
-				fileEncSHA256 = details.Media.FileEncSHA256
-				fileLength = details.Media.FileLength
-			}
-
-			chatName := a.client.ResolveChatName(ctx, chatJID, v)
-			if chatName == "" && chatJID != "" {
-				chatName = chatJID
-			}
-
-			// Store chat
-			a.store.StoreChat(chatJID, chatName, msgTime)
-
-			// Store message
-			a.store.StoreMessage(
-				id,
-				chatJID,
-				sender,
-				content,
-				msgTime,
-				isFromMe,
-				mediaType,
-				filename,
-				url,
-				directPath,
-				mimeType,
-				mediaKey, fileSHA256, fileEncSHA256, fileLength,
-			)
-
-			if directPath != "" && len(mediaKey) > 0 {
-				worker.Enqueue(mediaJob{messageID: id, chatJID: chatJID})
-			}
-
-			messageCount++
-			fmt.Fprintf(os.Stderr, "\r💬 Synced %d messages...", messageCount)
-
+			ingest(v, "")
+			fmt.Fprintf(os.Stderr, "\r💬 Synced %d messages...", messageCount.Load())
 		case *events.HistorySync:
-			fmt.Fprintf(os.Stderr, "\n📜 Processing history sync (%d conversations)...\n", len(v.Data.Conversations))
-			for _, conv := range v.Data.Conversations {
-				chatJID := conv.GetID()
+			if v == nil {
+				return
+			}
+			conversations := v.Data.GetConversations()
+			fmt.Fprintf(os.Stderr, "\n📜 Processing history sync (%d conversations)...\n", len(conversations))
+			for _, conv := range conversations {
 				chatName := conv.GetName()
-				if chatName == "" {
-					chatName = a.client.ResolveChatName(ctx, chatJID, nil)
-					if chatName == "" {
-						chatName = chatJID
-					}
-				}
-
-				// Process messages in this conversation
-				for _, msg := range conv.Messages {
-					if msg.Message == nil {
+				for _, item := range conv.GetMessages() {
+					web := item.GetMessage()
+					if web.GetMessage() == nil {
 						continue
 					}
-
-					histMsg := msg.Message
-					msgID := histMsg.Key.GetID()
-					sender := histMsg.Key.GetParticipant()
-					if sender == "" {
-						sender = histMsg.Key.GetRemoteJID()
+					msg, err := a.client.ParseWebMessage(conv.GetID(), web)
+					if err != nil || msg == nil {
+						continue
 					}
-					isFromMe := histMsg.Key.GetFromMe()
-					msgTimestamp := time.Unix(int64(histMsg.GetMessageTimestamp()), 0)
-
-					// Extract content
-					content := ""
-					mediaType := ""
-					filename := ""
-					url := ""
-					directPath := ""
-					mimeType := ""
-					var mediaKey, fileSHA256, fileEncSHA256 []byte
-					var fileLength uint64
-
-					switch {
-					case histMsg.Message.GetConversation() != "":
-						content = histMsg.Message.GetConversation()
-					case histMsg.Message.GetExtendedTextMessage() != nil:
-						extText := histMsg.Message.GetExtendedTextMessage()
-						content = extText.GetText()
-					case histMsg.Message.GetImageMessage() != nil:
-						img := histMsg.Message.GetImageMessage()
-						mediaType = "image"
-						content = img.GetCaption()
-						// Don't use caption as filename - it can be very long text
-						url = img.GetURL()
-						directPath = img.GetDirectPath()
-						mimeType = img.GetMimetype()
-						mediaKey = img.GetMediaKey()
-						fileSHA256 = img.GetFileSHA256()
-						fileEncSHA256 = img.GetFileEncSHA256()
-						fileLength = img.GetFileLength()
-					case histMsg.Message.GetVideoMessage() != nil:
-						video := histMsg.Message.GetVideoMessage()
-						mediaType = "video"
-						content = video.GetCaption()
-						// Don't use caption as filename - it can be very long text
-						url = video.GetURL()
-						directPath = video.GetDirectPath()
-						mimeType = video.GetMimetype()
-						mediaKey = video.GetMediaKey()
-						fileSHA256 = video.GetFileSHA256()
-						fileEncSHA256 = video.GetFileEncSHA256()
-						fileLength = video.GetFileLength()
-					case histMsg.Message.GetAudioMessage() != nil:
-						audio := histMsg.Message.GetAudioMessage()
-						mediaType = "audio"
-						content = "[Audio]"
-						url = audio.GetURL()
-						directPath = audio.GetDirectPath()
-						mimeType = audio.GetMimetype()
-						mediaKey = audio.GetMediaKey()
-						fileSHA256 = audio.GetFileSHA256()
-						fileEncSHA256 = audio.GetFileEncSHA256()
-						fileLength = audio.GetFileLength()
-					case histMsg.Message.GetDocumentMessage() != nil:
-						doc := histMsg.Message.GetDocumentMessage()
-						mediaType = "document"
-						content = doc.GetCaption()
-						filename = doc.GetFileName()
-						url = doc.GetURL()
-						directPath = doc.GetDirectPath()
-						mimeType = doc.GetMimetype()
-						mediaKey = doc.GetMediaKey()
-						fileSHA256 = doc.GetFileSHA256()
-						fileEncSHA256 = doc.GetFileEncSHA256()
-						fileLength = doc.GetFileLength()
+					if chatName == "" {
+						chatName = a.client.ResolveChatName(ctx, conv.GetID(), nil)
+						if chatName == "" {
+							chatName = conv.GetID()
+						}
 					}
-
-					// Store chat
-					a.store.StoreChat(chatJID, chatName, msgTimestamp)
-
-					// Store message
-					a.store.StoreMessage(
-						msgID,
-						chatJID,
-						sender,
-						content,
-						msgTimestamp,
-						isFromMe,
-						mediaType,
-						filename,
-						url,
-						directPath,
-						mimeType,
-						mediaKey, fileSHA256, fileEncSHA256, fileLength,
-					)
-
-					if directPath != "" && len(mediaKey) > 0 {
-						worker.Enqueue(mediaJob{messageID: msgID, chatJID: chatJID})
-					}
-
-					messageCount++
+					ingest(msg, chatName)
 				}
 			}
-			fmt.Fprintf(os.Stderr, "\r💬 Synced %d messages...", messageCount)
+			fmt.Fprintf(os.Stderr, "\r💬 Synced %d messages...", messageCount.Load())
 
 		case *events.Connected:
 			fmt.Fprintln(os.Stderr, "\n✓ Connected to WhatsApp")
@@ -820,11 +715,11 @@ func (a *App) Sync(ctx context.Context) string {
 	// Wait for context cancellation (Ctrl+C)
 	<-ctx.Done()
 
-	fmt.Fprintf(os.Stderr, "\n\n✓ Sync completed. Total messages synced: %d\n", messageCount)
+	fmt.Fprintf(os.Stderr, "\n\n✓ Sync completed. Total messages synced: %d\n", messageCount.Load())
 
 	return output.Success(map[string]interface{}{
 		"synced":         true,
-		"messages_count": messageCount,
+		"messages_count": messageCount.Load(),
 	})
 }
 

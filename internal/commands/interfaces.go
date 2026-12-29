@@ -17,6 +17,9 @@ import (
 
 	"github.com/vicentereig/whatsapp-cli/internal/store"
 	"github.com/vicentereig/whatsapp-cli/internal/types"
+	"go.mau.fi/whatsmeow/proto/waE2E"
+	"go.mau.fi/whatsmeow/proto/waWeb"
+	"go.mau.fi/whatsmeow/types/events"
 )
 
 // MessageStore defines the interface for message persistence.
@@ -46,5 +49,7 @@ type WAClient interface {
 	SendImageMessage(ctx context.Context, recipient, imagePath, caption string) (string, error)
 	ResolveChatName(ctx context.Context, jid string, evt interface{}) string
 	DownloadMediaToFile(ctx context.Context, req types.MediaDownloadRequest, targetPath string) (int64, error)
+	ParseWebMessage(chat string, web *waWeb.WebMessageInfo) (*events.Message, error)
+	DecryptSecretEncryptedMessage(ctx context.Context, evt *events.Message) (*waE2E.Message, error)
 	StartSync(ctx context.Context, eventHandler func(interface{})) error
 }

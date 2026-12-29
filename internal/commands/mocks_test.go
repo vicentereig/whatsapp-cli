@@ -2,22 +2,26 @@ package commands
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/vicentereig/whatsapp-cli/internal/store"
 	"github.com/vicentereig/whatsapp-cli/internal/types"
+	"go.mau.fi/whatsmeow/proto/waE2E"
+	"go.mau.fi/whatsmeow/proto/waWeb"
+	"go.mau.fi/whatsmeow/types/events"
 )
 
 // MockMessageStore implements MessageStore for testing.
 type MockMessageStore struct {
-	ListMessagesFunc        func(params store.ListMessagesParams) ([]store.Message, error)
-	SearchContactsFunc      func(query string) ([]store.Contact, error)
-	ListChatsFunc           func(params store.ListChatsParams) ([]store.Chat, error)
-	StoreChatFunc           func(jid, name string, lastMessageTime time.Time) error
-	StoreMessageFunc        func(id, chatJID, sender, content string, timestamp time.Time, isFromMe bool, mediaType, filename, url, directPath, mimeType string, mediaKey, fileSHA256, fileEncSHA256 []byte, fileLength uint64) error
+	ListMessagesFunc          func(params store.ListMessagesParams) ([]store.Message, error)
+	SearchContactsFunc        func(query string) ([]store.Contact, error)
+	ListChatsFunc             func(params store.ListChatsParams) ([]store.Chat, error)
+	StoreChatFunc             func(jid, name string, lastMessageTime time.Time) error
+	StoreMessageFunc          func(id, chatJID, sender, content string, timestamp time.Time, isFromMe bool, mediaType, filename, url, directPath, mimeType string, mediaKey, fileSHA256, fileEncSHA256 []byte, fileLength uint64) error
 	GetMessageForDownloadFunc func(id string, chatJID *string) (store.MessageDownloadInfo, error)
-	MarkMediaDownloadedFunc func(id, chatJID, localPath string, downloadedAt time.Time) error
-	CloseFunc               func() error
+	MarkMediaDownloadedFunc   func(id, chatJID, localPath string, downloadedAt time.Time) error
+	CloseFunc                 func() error
 }
 
 func (m *MockMessageStore) ListMessages(params store.ListMessagesParams) ([]store.Message, error) {
@@ -78,15 +82,17 @@ func (m *MockMessageStore) Close() error {
 
 // MockWAClient implements WAClient for testing.
 type MockWAClient struct {
-	IsAuthenticatedFunc     func() bool
-	AuthenticateFunc        func(ctx context.Context) error
-	ConnectFunc             func(ctx context.Context) error
-	DisconnectFunc          func()
-	SendMessageFunc         func(ctx context.Context, recipient, message string) (string, error)
-	SendImageMessageFunc    func(ctx context.Context, recipient, imagePath, caption string) (string, error)
-	ResolveChatNameFunc     func(ctx context.Context, jid string, evt interface{}) string
-	DownloadMediaToFileFunc func(ctx context.Context, req types.MediaDownloadRequest, targetPath string) (int64, error)
-	StartSyncFunc           func(ctx context.Context, eventHandler func(interface{})) error
+	IsAuthenticatedFunc               func() bool
+	AuthenticateFunc                  func(ctx context.Context) error
+	ConnectFunc                       func(ctx context.Context) error
+	DisconnectFunc                    func()
+	SendMessageFunc                   func(ctx context.Context, recipient, message string) (string, error)
+	SendImageMessageFunc              func(ctx context.Context, recipient, imagePath, caption string) (string, error)
+	ResolveChatNameFunc               func(ctx context.Context, jid string, evt interface{}) string
+	DownloadMediaToFileFunc           func(ctx context.Context, req types.MediaDownloadRequest, targetPath string) (int64, error)
+	ParseWebMessageFunc               func(chat string, web *waWeb.WebMessageInfo) (*events.Message, error)
+	DecryptSecretEncryptedMessageFunc func(ctx context.Context, evt *events.Message) (*waE2E.Message, error)
+	StartSyncFunc                     func(ctx context.Context, eventHandler func(interface{})) error
 }
 
 func (m *MockWAClient) IsAuthenticated() bool {
@@ -149,4 +155,18 @@ func (m *MockWAClient) StartSync(ctx context.Context, eventHandler func(interfac
 		return m.StartSyncFunc(ctx, eventHandler)
 	}
 	return nil
+}
+
+func (m *MockWAClient) ParseWebMessage(chat string, web *waWeb.WebMessageInfo) (*events.Message, error) {
+	if m.ParseWebMessageFunc == nil {
+		return nil, errors.New("no mock history parser")
+	}
+	return m.ParseWebMessageFunc(chat, web)
+}
+
+func (m *MockWAClient) DecryptSecretEncryptedMessage(ctx context.Context, evt *events.Message) (*waE2E.Message, error) {
+	if m.DecryptSecretEncryptedMessageFunc == nil {
+		return nil, errors.New("no mock edit key")
+	}
+	return m.DecryptSecretEncryptedMessageFunc(ctx, evt)
 }

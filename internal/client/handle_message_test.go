@@ -12,7 +12,7 @@ import (
 	goproto "google.golang.org/protobuf/proto"
 )
 
-func TestHandleMessageReturnsTextContentWithoutMedia(t *testing.T) {
+func TestDecodeMessageReturnsTextContentWithoutMedia(t *testing.T) {
 	now := time.Unix(1700000000, 0).UTC()
 	msg := &events.Message{
 		Info: types.MessageInfo{
@@ -29,7 +29,9 @@ func TestHandleMessageReturnsTextContentWithoutMedia(t *testing.T) {
 		},
 	}
 
-	details := HandleMessage(msg)
+	details, err := DecodeMessage(t.Context(), msg, nil)
+	require.NoError(t, err)
+	require.NotNil(t, details)
 
 	assert.Equal(t, "txt-1", details.ID)
 	assert.Equal(t, "12345@s.whatsapp.net", details.ChatJID)
@@ -40,7 +42,7 @@ func TestHandleMessageReturnsTextContentWithoutMedia(t *testing.T) {
 	assert.Nil(t, details.Media)
 }
 
-func TestHandleMessageExtractsImageMediaMetadata(t *testing.T) {
+func TestDecodeMessageExtractsImageMediaMetadata(t *testing.T) {
 	now := time.Unix(1700000001, 0).UTC()
 	directPath := "/v/t62.7119-24/ABC123"
 	mediaKey := []byte{1, 2, 3}
@@ -70,7 +72,9 @@ func TestHandleMessageExtractsImageMediaMetadata(t *testing.T) {
 		},
 	}
 
-	details := HandleMessage(msg)
+	details, err := DecodeMessage(t.Context(), msg, nil)
+	require.NoError(t, err)
+	require.NotNil(t, details)
 	require.NotNil(t, details.Media)
 
 	assert.Equal(t, "img-1", details.ID)

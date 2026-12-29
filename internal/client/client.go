@@ -8,7 +8,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"time"
 
 	_ "github.com/mattn/go-sqlite3"
 	"github.com/mdp/qrterminal"
@@ -30,30 +29,6 @@ type WAClient struct {
 	contactLookup   func(ctx context.Context, user waTypes.JID) (waTypes.ContactInfo, error)
 	groupInfoLookup func(ctx context.Context, jid waTypes.JID) (*waTypes.GroupInfo, error)
 }
-
-type MediaInfo struct {
-	Type          string
-	Filename      string
-	URL           string
-	DirectPath    string
-	MimeType      string
-	Caption       string
-	MediaKey      []byte
-	FileSHA256    []byte
-	FileEncSHA256 []byte
-	FileLength    uint64
-}
-
-type MessageDetails struct {
-	ID        string
-	ChatJID   string
-	Sender    string
-	Content   string
-	Timestamp time.Time
-	IsFromMe  bool
-	Media     *MediaInfo
-}
-
 
 func NewWAClient(storeDir string) (*WAClient, error) {
 	// 0700: this directory holds whatsapp.db, which contains the linked-device
@@ -320,7 +295,6 @@ func parseJID(recipient string) (waTypes.JID, error) {
 	}, nil
 }
 
-
 func (w *WAClient) DownloadMediaToFile(ctx context.Context, req types.MediaDownloadRequest, targetPath string) (int64, error) {
 	if w == nil || w.client == nil {
 		return 0, fmt.Errorf("whatsapp client is not initialized")
@@ -385,109 +359,4 @@ func mediaTypeFromString(mediaType string) (whatsmeow.MediaType, error) {
 	default:
 		return "", fmt.Errorf("unsupported media type: %s", mediaType)
 	}
-}
-
-// Helper to handle incoming messages
-func HandleMessage(msg *events.Message) MessageDetails {
-	sender := msg.Info.Sender.User
-	if sender == "" {
-		if s := msg.Info.Sender.String(); s != "" {
-			sender = s
-		}
-	}
-
-	details := MessageDetails{
-		ID:        msg.Info.ID,
-		ChatJID:   msg.Info.Chat.String(),
-		Sender:    sender,
-		Timestamp: msg.Info.Timestamp,
-		IsFromMe:  msg.Info.IsFromMe,
-	}
-
-	if msg.Message != nil {
-		switch {
-		case msg.Message.GetConversation() != "":
-			details.Content = msg.Message.GetConversation()
-		case msg.Message.GetExtendedTextMessage() != nil:
-			details.Content = msg.Message.GetExtendedTextMessage().GetText()
-		}
-
-		if img := msg.Message.GetImageMessage(); img != nil {
-			if details.Content == "" {
-				details.Content = img.GetCaption()
-			}
-			details.Media = &MediaInfo{
-				Type:          "image",
-				Filename:      "",
-				URL:           img.GetURL(),
-				DirectPath:    img.GetDirectPath(),
-				MimeType:      img.GetMimetype(),
-				Caption:       img.GetCaption(),
-				MediaKey:      cloneBytes(img.GetMediaKey()),
-				FileSHA256:    cloneBytes(img.GetFileSHA256()),
-				FileEncSHA256: cloneBytes(img.GetFileEncSHA256()),
-				FileLength:    img.GetFileLength(),
-			}
-		} else if video := msg.Message.GetVideoMessage(); video != nil {
-			if details.Content == "" {
-				details.Content = video.GetCaption()
-			}
-			details.Media = &MediaInfo{
-				Type:          "video",
-				Filename:      "",
-				URL:           video.GetURL(),
-				DirectPath:    video.GetDirectPath(),
-				MimeType:      video.GetMimetype(),
-				Caption:       video.GetCaption(),
-				MediaKey:      cloneBytes(video.GetMediaKey()),
-				FileSHA256:    cloneBytes(video.GetFileSHA256()),
-				FileEncSHA256: cloneBytes(video.GetFileEncSHA256()),
-				FileLength:    video.GetFileLength(),
-			}
-		} else if audio := msg.Message.GetAudioMessage(); audio != nil {
-			if details.Content == "" {
-				details.Content = "[Audio]"
-			}
-			details.Media = &MediaInfo{
-				Type:          "audio",
-				Filename:      "",
-				URL:           audio.GetURL(),
-				DirectPath:    audio.GetDirectPath(),
-				MimeType:      audio.GetMimetype(),
-				Caption:       details.Content,
-				MediaKey:      cloneBytes(audio.GetMediaKey()),
-				FileSHA256:    cloneBytes(audio.GetFileSHA256()),
-				FileEncSHA256: cloneBytes(audio.GetFileEncSHA256()),
-				FileLength:    audio.GetFileLength(),
-			}
-		} else if doc := msg.Message.GetDocumentMessage(); doc != nil {
-			if details.Content == "" {
-				details.Content = doc.GetCaption()
-			}
-			filename := doc.GetFileName()
-			details.Media = &MediaInfo{
-				Type:          "document",
-				Filename:      filename,
-				URL:           doc.GetURL(),
-				DirectPath:    doc.GetDirectPath(),
-				MimeType:      doc.GetMimetype(),
-				Caption:       doc.GetCaption(),
-				MediaKey:      cloneBytes(doc.GetMediaKey()),
-				FileSHA256:    cloneBytes(doc.GetFileSHA256()),
-				FileEncSHA256: cloneBytes(doc.GetFileEncSHA256()),
-				FileLength:    doc.GetFileLength(),
-			}
-		}
-	}
-
-	return details
-}
-
-func cloneBytes(b []byte) []byte {
-	if len(b) == 0 {
-		return nil
-	}
-	out := make([]byte, len(b))
-	copy(out, b)
-	return out
 }
