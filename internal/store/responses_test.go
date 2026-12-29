@@ -4,6 +4,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 	"github.com/vicentereig/whatsapp-cli/internal/types"
@@ -66,4 +67,84 @@ func TestWA6AggregateAcrossOptionRevisions(t *testing.T) {
 	check(`{"availability":"observed","total":0,"option_counts":[0,0]}`)
 	state.apply("chat", "poll", []types.ResponseUpdate{{Actor: u.Actor, TimeMS: 13, LastEditID: "old"}, {Actor: "other", TimeMS: 14, QuestionHash: hashes[0]}})
 	check(`{"availability":"unavailable","total":null,"option_counts":[null,null],"reasons":["stale"]}`)
+}
+
+func TestWA6PendingReplayAndSearch(t *testing.T) {
+	path, _ := archiveFixture(t, "")
+	s, err := NewMessageStore(path)
+	require.NoError(t, err)
+	base := wa5Message("group")
+	base.Poll = &types.Poll{Question: new("Ride?"), Options: []types.PollOption{{Name: new("River")}, {Name: new("Hills")}}}
+	vote := func(at int64, choices ...string) types.MessageDetails {
+		d := wa5Message("group")
+		d.Sender = "hidden"
+		d.Responses = &types.ResponseBatch{Kind: "poll", Only: true, Updates: []types.ResponseUpdate{{
+			Actor: "hidden", TimeMS: at, Selections: whatsmeow.HashPollOptions(choices),
+		}}}
+		return d
+	}
+	first := vote(10, "River")
+	require.False(t, wa5Ingest(t, s, first).Written)
+	require.Empty(t, wa5Search(t, s, ""))
+	require.NoError(t, s.Close())
+	s, err = NewMessageStore(path)
+	require.NoError(t, err)
+	defer s.Close()
+	unrelated := base
+	unrelated.ChatJID = "other"
+	wa5Ingest(t, s, unrelated)
+	require.Empty(t, wa5Search(t, s, "voters"))
+	wa5Ingest(t, s, base)
+	require.Len(t, wa5Search(t, s, "River (1 vote)"), 1)
+	require.False(t, wa5Ingest(t, s, first).Written)
+	require.True(t, wa5Ingest(t, s, vote(11, "Hills")).Written)
+	require.Empty(t, wa5Search(t, s, "River (1 vote)"))
+	rows := wa5Search(t, s, "Hills (1 vote)")
+	require.Len(t, rows, 1)
+	require.Equal(t, base.Sender, rows[0].Sender)
+	require.Equal(t, base.Timestamp, rows[0].Timestamp.UTC())
+	edit := wa5Edit(base, "edit", time.Second)
+	edit.Poll = &types.Poll{Options: []types.PollOption{{Name: new("River")}, {Name: new("Lake")}}}
+	wa5Ingest(t, s, edit)
+	require.False(t, wa5Ingest(t, s, base).Written)
+	require.False(t, wa5Ingest(t, s, first).Written)
+	require.Empty(t, wa5Search(t, s, "voters"))
+	var summary string
+	require.NoError(t, s.db.QueryRow("SELECT summary FROM response_state").Scan(&summary))
+	require.JSONEq(t, `{"availability":"unavailable","total":null,"option_counts":[null,null],"reasons":["unknown_option"]}`, summary)
+	wa5Ingest(t, s, vote(12))
+	require.Len(t, wa5Search(t, s, "observed voters: 0"), 1)
+	_, err = s.db.Exec("DELETE FROM messages WHERE chat_jid='group'")
+	require.NoError(t, err)
+	var n int
+	require.NoError(t, s.db.QueryRow("SELECT (SELECT count(*) FROM response_state)+(SELECT count(*) FROM pending_responses)").Scan(&n))
+	require.Zero(t, n)
+}
+
+func TestWA6RSVPAtomicRollback(t *testing.T) {
+	s := setupTestDB(t)
+	base := wa5Message("group")
+	base.Event = &types.Event{Title: new("Ride")}
+	base.Responses = &types.ResponseBatch{Kind: "event", Updates: []types.ResponseUpdate{
+		{Actor: "one", TimeMS: 20, RSVP: "maybe"}, {Actor: "one", TimeMS: 10, RSVP: "going"},
+		{Actor: "two", TimeMS: 20, RSVP: "not_going"},
+	}}
+	wa5Ingest(t, s, base)
+	require.Len(t, wa5Search(t, s, "1 maybe"), 1)
+	require.Len(t, wa5Search(t, s, "1 not going"), 1)
+	_, err := s.db.Exec(`CREATE TRIGGER fault BEFORE UPDATE ON messages BEGIN SELECT RAISE(ABORT,'content error'); END`)
+	require.NoError(t, err)
+	d := wa5Message("group")
+	d.Responses = &types.ResponseBatch{Kind: "event", Only: true, Updates: []types.ResponseUpdate{{Actor: "one", TimeMS: 30, RSVP: "withdrawn"}}}
+	_, err = s.IngestMessage("", d)
+	require.ErrorContains(t, err, "content error")
+	require.Len(t, wa5Search(t, s, "1 maybe"), 1)
+	var summary string
+	require.NoError(t, s.db.QueryRow("SELECT summary FROM response_state").Scan(&summary))
+	require.JSONEq(t, `{"availability":"observed","total":2,"rsvps":{"going":0,"not_going":1,"maybe":1}}`, summary)
+	_, err = s.db.Exec("DROP TRIGGER fault")
+	require.NoError(t, err)
+	require.True(t, wa5Ingest(t, s, d).Written)
+	require.False(t, wa5Ingest(t, s, base).Written)
+	require.Len(t, wa5Search(t, s, "0 maybe"), 1)
 }

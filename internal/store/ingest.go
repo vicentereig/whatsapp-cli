@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"slices"
 
 	"github.com/vicentereig/whatsapp-cli/internal/types"
 )
@@ -34,6 +35,14 @@ func (s *MessageStore) IngestMessage(name string, d types.MessageDetails) (Inges
 	if alias == d.ChatJID {
 		alias = s.lidResolver.PhoneToLID(d.ChatJID)
 	}
+	if d.Responses != nil {
+		batch := *d.Responses
+		batch.Updates = slices.Clone(batch.Updates)
+		for i, u := range batch.Updates {
+			batch.Updates[i].Actor = s.resolveLID(u.Actor)
+		}
+		d.Responses = &batch
+	}
 	tx, err := s.db.Begin()
 	if err != nil {
 		return IngestResult{}, fmt.Errorf("begin message write: %w", err)
@@ -47,6 +56,7 @@ func (s *MessageStore) IngestMessage(name string, d types.MessageDetails) (Inges
 		err = tx.QueryRow(`SELECT chat_jid FROM (
 			SELECT chat_jid FROM messages WHERE id=?1 AND chat_jid IN (?2,?3)
 			UNION ALL SELECT chat_jid FROM pending_edits WHERE id=?1 AND chat_jid IN (?2,?3)
+			UNION ALL SELECT chat_jid FROM pending_responses WHERE id=?1 AND chat_jid IN (?2,?3)
 		) ORDER BY chat_jid=?2 DESC LIMIT 1`, d.ID, d.ChatJID, alias).Scan(&jid)
 		if err == nil {
 			d.ChatJID = jid
@@ -123,6 +133,26 @@ func ingest(tx *sql.Tx, name string, d types.MessageDetails) (IngestResult, erro
 	if err != nil {
 		return IngestResult{}, err
 	}
+	if d.Responses != nil && d.Responses.Only {
+		if saved.clocks == "" {
+			return IngestResult{}, queueResponses(tx, d)
+		}
+		if p.kind() != d.Responses.Kind {
+			return IngestResult{}, nil
+		}
+		// Never create a message for the voter, touch the chat name or
+		// change the original sender, revision or message timestamp.
+		suffix, changed, err := updateResponses(tx, d, p)
+		if err != nil {
+			return IngestResult{}, err
+		}
+		content := p.content() + suffix
+		if old.Content != content {
+			_, err = tx.Exec("UPDATE messages SET content=? WHERE id=? AND chat_jid=?", content, d.ID, d.ChatJID)
+			changed = true
+		}
+		return IngestResult{Written: changed}, err
+	}
 	// Do not treat delivery time on a replay as a new revision.
 	if exists && !d.IsEdit && !old.MessageTime.IsZero() {
 		d.Timestamp = old.MessageTime
@@ -143,6 +173,11 @@ func ingest(tx *sql.Tx, name string, d types.MessageDetails) (IngestResult, erro
 	}
 	if d.IsEdit && !exists {
 		p.merge(d)
+		if d.Responses != nil {
+			if err := queueResponses(tx, d); err != nil {
+				return IngestResult{}, err
+			}
+		}
 		raw, err := json.Marshal(p)
 		if err != nil {
 			return IngestResult{}, err
@@ -180,7 +215,16 @@ func ingest(tx *sql.Tx, name string, d types.MessageDetails) (IngestResult, erro
 			return IngestResult{}, err
 		}
 	}
-	if exists && !mediaChanged && old.Content == d.Content && body == saved.details && revs == saved.clocks {
+	var responsesChanged bool
+	if p.Event != nil || p.Poll != nil {
+		var suffix string
+		suffix, responsesChanged, err = updateResponses(tx, d, p)
+		if err != nil {
+			return IngestResult{}, err
+		}
+		d.Content += suffix
+	}
+	if exists && !responsesChanged && !mediaChanged && old.Content == d.Content && body == saved.details && revs == saved.clocks {
 		return IngestResult{}, nil
 	}
 	if exists {

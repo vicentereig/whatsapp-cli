@@ -5,8 +5,8 @@ import (
 	"time"
 )
 
-// MessageDetails contains only archive fields. Response metadata remains on the
-// source event. ID is the target row, SourceID is the incoming stanza ID.
+// MessageDetails contains normalized archive inputs.
+// ID is the target row, SourceID is the incoming stanza ID.
 // Timestamp is the source timestamp (the original sent time for creations).
 // On edits keep the original row's sender and sent time and order by EditedAt.
 // AddedOption is a delta to merge into the target poll, never a replacement.
@@ -21,6 +21,7 @@ type MessageDetails struct {
 	Event                         *Event
 	Poll                          *Poll
 	AddedOption                   *PollOption
+	Responses                     *ResponseBatch `json:"-"`
 }
 
 // Optional fields preserve the distinction between absent and explicit
