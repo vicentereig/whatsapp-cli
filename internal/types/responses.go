@@ -10,6 +10,7 @@ type ResponseBatch struct {
 
 type ResponseUpdate struct {
 	Actor        string `json:"-"`
+	ActorAlias   string `json:"-"`
 	SourceID     string `json:"-"`
 	TimeMS       int64
 	Problem      string   `json:",omitempty"`

@@ -25,37 +25,50 @@ func scopedID(chat, id, value string) string {
 	return hex.EncodeToString(sum[:])
 }
 
+// A later successful decode of the same stanza repairs a gap. Encrypted
+// delivery times can be less precise than those in history.
+func (r response) newer(old response) bool {
+	better := r.Problem == "" && old.Problem != ""
+	switch {
+	case r.Source != "" && r.Source == old.Source && (r.Problem == "") != (old.Problem == ""):
+		return better
+	case r.TimeMS != old.TimeMS:
+		return r.TimeMS > old.TimeMS
+	case (r.Problem == "") != (old.Problem == ""):
+		return better
+	default:
+		return r.Source > old.Source
+	}
+}
+
 func (state responseState) apply(chat, id string, updates []types.ResponseUpdate) {
 	for _, u := range updates {
 		if u.Actor == "" || u.TimeMS <= 0 {
 			// Unattributable updates cannot supersede a known response.
-			u.Actor = ""
+			u.Actor, u.ActorAlias = "", ""
 			if u.Problem == "" {
 				u.Problem = "missing_metadata"
 			}
 		}
 		key := scopedID(chat, id, u.Actor)
-		r := response{ResponseUpdate: u, Source: scopedID(chat, id, u.SourceID)}
 		old, found := state[key]
-		if found {
-			// A later successful decode of the same stanza repairs a gap.
-			// Encrypted delivery times can be less precise than history.
-			switch {
-			case r.Source == old.Source && u.SourceID != "" && (u.Problem == "") != (old.Problem == ""):
-				if u.Problem != "" {
-					continue
+		// Phone mappings can arrive after a response. Reconcile both
+		// scoped keys before comparing timestamps, even for stale replays.
+		if u.ActorAlias != "" {
+			alias := scopedID(chat, id, u.ActorAlias)
+			if prev, ok := state[alias]; ok {
+				if !found || prev.newer(old) {
+					old, found = prev, true
 				}
-			case u.TimeMS != old.TimeMS:
-				if u.TimeMS < old.TimeMS {
-					continue
-				}
-			case (u.Problem == "") != (old.Problem == ""):
-				if u.Problem != "" {
-					continue
-				}
-			case r.Source <= old.Source:
-				continue
+				delete(state, alias)
 			}
+		}
+		r := response{ResponseUpdate: u}
+		if u.SourceID != "" {
+			r.Source = scopedID(chat, id, u.SourceID)
+		}
+		if found && !r.newer(old) {
+			r = old
 		}
 		state[key] = r
 	}

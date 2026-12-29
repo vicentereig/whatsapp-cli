@@ -39,7 +39,13 @@ func (s *MessageStore) IngestMessage(name string, d types.MessageDetails) (Inges
 		batch := *d.Responses
 		batch.Updates = slices.Clone(batch.Updates)
 		for i, u := range batch.Updates {
-			batch.Updates[i].Actor = s.resolveLID(u.Actor)
+			resolved := s.resolveLID(u.Actor)
+			batch.Updates[i].Actor = resolved
+			if resolved != u.Actor {
+				batch.Updates[i].ActorAlias = u.Actor
+			} else {
+				batch.Updates[i].ActorAlias = s.lidResolver.PhoneToLID(resolved)
+			}
 		}
 		d.Responses = &batch
 	}

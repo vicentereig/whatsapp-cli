@@ -148,3 +148,30 @@ func TestWA6RSVPAtomicRollback(t *testing.T) {
 	require.False(t, wa5Ingest(t, s, base).Written)
 	require.Len(t, wa5Search(t, s, "0 maybe"), 1)
 }
+
+func TestWA6VoterMappingAfterPendingVote(t *testing.T) {
+	s := setupTestDB(t)
+	pending := wa5Message("123@lid")
+	pending.Responses = &types.ResponseBatch{Kind: "poll", Only: true, Updates: []types.ResponseUpdate{{
+		Actor: "123@lid", SourceID: "initial", TimeMS: 10, Selections: whatsmeow.HashPollOptions([]string{"River"}),
+	}}}
+	require.False(t, wa5Ingest(t, s, pending).Written)
+	mapping, _ := archiveFixture(t, "CREATE TABLE whatsmeow_lid_map(lid TEXT,pn TEXT); INSERT INTO whatsmeow_lid_map VALUES('123','456')")
+	resolver, err := NewLIDResolver(mapping)
+	require.NoError(t, err)
+	s.SetLIDResolver(resolver)
+	base := wa5Message("456@s.whatsapp.net")
+	base.Poll = &types.Poll{Question: new("Ride?"), Options: []types.PollOption{{Name: new("River")}, {Name: new("Hill")}}}
+	base.Responses = &types.ResponseBatch{Kind: "poll", Updates: []types.ResponseUpdate{{
+		Actor: base.ChatJID, SourceID: "stale", TimeMS: 5, Selections: whatsmeow.HashPollOptions([]string{"Hill"}),
+	}}}
+	require.Equal(t, pending.ChatJID, wa5Ingest(t, s, base).ChatJID)
+	require.Len(t, wa5Search(t, s, "River (1 vote)"), 1)
+	require.Empty(t, wa5Search(t, s, "Hill (1 vote)"))
+	base.Responses.Updates[0].TimeMS = 15
+	base.Responses.Updates[0].SourceID = "change"
+	require.True(t, wa5Ingest(t, s, base).Written)
+	require.False(t, wa5Ingest(t, s, pending).Written)
+	require.Empty(t, wa5Search(t, s, "River (1 vote)"))
+	require.Len(t, wa5Search(t, s, "Hill (1 vote)"), 1)
+}
