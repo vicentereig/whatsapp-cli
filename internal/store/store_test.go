@@ -3,6 +3,7 @@ package store
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 	"time"
 
@@ -197,4 +198,34 @@ func TestListChats(t *testing.T) {
 	require.NoError(t, err)
 	assert.Len(t, chats, 2)
 	assert.Equal(t, "John Doe", chats[0].Name) // Most recent first
+}
+
+func TestWA3ArchiveAndResolverUseLiteralStorePath(t *testing.T) {
+	for _, name := range []string{"archive?fixture", "archive#fragment", "archive%2Fname"} {
+		t.Run(name, func(t *testing.T) {
+			parent := t.TempDir()
+			dir := filepath.Join(parent, name)
+			if err := os.Mkdir(dir, 0700); err != nil {
+				if runtime.GOOS == "windows" && name == "archive?fixture" {
+					t.Skip("Windows disallows ? in a filename")
+				}
+				require.NoError(t, err)
+			}
+			filename := filepath.Join(dir, "messages.db")
+			s, err := NewMessageStore(filename)
+			require.NoError(t, err)
+			defer s.Close()
+			require.FileExists(t, filename)
+			require.NoFileExists(t, filepath.Join(parent, "archive"))
+			// Simulate the session lookup table in a disposable database.
+			_, err = s.db.Exec("CREATE TABLE whatsmeow_lid_map(lid TEXT, pn TEXT); INSERT INTO whatsmeow_lid_map VALUES('123','456')")
+			require.NoError(t, err)
+			r, err := NewLIDResolver(filename)
+			require.NoError(t, err)
+			defer r.Close()
+			require.Equal(t, "456@s.whatsapp.net", r.LIDToPhone("123@lid"))
+			_, err = r.db.Exec("DELETE FROM whatsmeow_lid_map")
+			require.ErrorContains(t, err, "readonly")
+		})
+	}
 }

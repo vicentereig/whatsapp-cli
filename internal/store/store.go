@@ -9,6 +9,7 @@ import (
 	"time"
 
 	_ "github.com/mattn/go-sqlite3"
+	"github.com/vicentereig/whatsapp-cli/internal/sqliteuri"
 )
 
 type Message struct {
@@ -49,7 +50,7 @@ type LIDResolver struct {
 
 // NewLIDResolver opens the whatsmeow database and provides LID<->phone resolution.
 func NewLIDResolver(whatsmeowDBPath string) (*LIDResolver, error) {
-	db, err := sql.Open("sqlite3", fmt.Sprintf("file:%s?_foreign_keys=on&mode=ro", whatsmeowDBPath))
+	db, err := sql.Open("sqlite3", sqliteuri.File(whatsmeowDBPath)+"?_foreign_keys=on&mode=ro")
 	if err != nil {
 		return nil, fmt.Errorf("failed to open whatsmeow db: %w", err)
 	}
@@ -138,7 +139,7 @@ func NewMessageStore(dbPath string) (*MessageStore, error) {
 		return nil, fmt.Errorf("failed to create directory: %v", err)
 	}
 
-	db, err := sql.Open("sqlite3", fmt.Sprintf("file:%s?_foreign_keys=on&_busy_timeout=2000", dbPath))
+	db, err := sql.Open("sqlite3", sqliteuri.File(dbPath)+"?_foreign_keys=on&_busy_timeout=2000")
 	if err != nil {
 		return nil, fmt.Errorf("failed to open database: %v", err)
 	}

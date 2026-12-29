@@ -12,6 +12,7 @@ import (
 
 	_ "github.com/mattn/go-sqlite3"
 	"github.com/mdp/qrterminal"
+	"github.com/vicentereig/whatsapp-cli/internal/sqliteuri"
 	"github.com/vicentereig/whatsapp-cli/internal/types"
 	"go.mau.fi/whatsmeow"
 	waProto "go.mau.fi/whatsmeow/binary/proto"
@@ -64,7 +65,7 @@ func NewWAClient(storeDir string) (*WAClient, error) {
 
 	dbLog := waLog.Stdout("Database", "ERROR", true)
 	ctx := context.Background()
-	container, err := sqlstore.New(ctx, "sqlite3", fmt.Sprintf("file:%s/whatsapp.db?_foreign_keys=on", storeDir), dbLog)
+	container, err := sqlstore.New(ctx, "sqlite3", sqliteuri.File(filepath.Join(storeDir, "whatsapp.db"))+"?_foreign_keys=on", dbLog)
 	if err != nil {
 		return nil, fmt.Errorf("failed to connect to database: %v", err)
 	}
