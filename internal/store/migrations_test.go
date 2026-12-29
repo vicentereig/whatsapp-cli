@@ -114,6 +114,9 @@ func TestWA3RejectUnknownArchiveUnchanged(t *testing.T) {
 		"nocase chat":         strings.Replace(legacySchema, "jid TEXT PRIMARY", "jid TEXT COLLATE NOCASE PRIMARY", 1),
 		"rtrim composite":     strings.Replace(legacySchema, "PRIMARY KEY (id, chat_jid)", "PRIMARY KEY (id, chat_jid COLLATE RTRIM)", 1),
 		"extra unique":        strings.Replace(legacySchema, "id TEXT, chat_jid", "id TEXT UNIQUE, chat_jid", 1),
+		"unsupported check":   strings.Replace(legacySchema, "content TEXT,", "content TEXT CHECK (content != ''),", 1),
+		"non-key collation":   strings.Replace(legacySchema, "sender TEXT,", "sender TEXT COLLATE NOCASE,", 1),
+		"conflict policy":     strings.Replace(legacySchema, "jid TEXT PRIMARY KEY,", "jid TEXT PRIMARY KEY ON CONFLICT IGNORE,", 1),
 		"bad key":             strings.Replace(legacySchema, "PRIMARY KEY (id, chat_jid)", "PRIMARY KEY (chat_jid, id)", 1),
 		"bad reference":       strings.Replace(legacySchema, "REFERENCES chats(jid)", "REFERENCES chats(name)", 1),
 		"missing reference":   strings.Replace(legacySchema, ", FOREIGN KEY (chat_jid) REFERENCES chats(jid)", "", 1),
@@ -273,7 +276,7 @@ func TestWA5StructuredSchema(t *testing.T) {
 }
 
 func TestWA8LegacyNullMessageFields(t *testing.T) {
-	path, db := archiveFixture(t, legacySchema + `
+	path, db := archiveFixture(t, legacySchema+`
 		INSERT INTO chats(jid,last_message_time) VALUES ('club',100);
 		INSERT INTO messages(id,chat_jid,timestamp) VALUES ('blank','club',100);`)
 	s, err := NewMessageStore(path)

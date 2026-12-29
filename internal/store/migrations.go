@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"fmt"
 	"os"
+	"regexp"
 	"strings"
 	"time"
 )
@@ -138,6 +139,11 @@ func migrateArchive(db *sql.DB, steps []archiveMigration) error {
 	return nil
 }
 
+// The historical CREATE statements have none of these clauses. SQLite's
+// table and index pragmas omit checks, conflict policies, column collations
+// and foreign key deferral, all of which can change subsequent writes.
+var nonLegacyClause = regexp.MustCompile(`(?i)\b(CHECK|CONFLICT|COLLATE|DEFERRABLE|MATCH|WITHOUT|STRICT)\b`)
+
 // Validate the declared version before accepting writes or running a later
 // migration. Legacy tables have several valid column orders, so inspect
 // them structurally. Only accept additional objects created by our steps.
@@ -159,6 +165,9 @@ func checkArchiveSchema(ctx context.Context, conn *sql.Conn, steps []archiveMigr
 			return err
 		}
 		if kind == "table" && (name == "chats" || name == "messages") {
+			if nonLegacyClause.MatchString(ddl) {
+				return fmt.Errorf("incompatible archive declaration in %s", name)
+			}
 			continue
 		}
 		if !expected[ddl] {
