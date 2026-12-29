@@ -172,38 +172,29 @@ whatsapp auth
 
 ### Step 2: Sync Messages
 
-Before you list or search messages, sync them from WhatsApp:
+By default, the CLI uses `./store` in your current directory. Run this from the directory where you ran `whatsapp auth`. If you used `--store`, pass the same absolute store path to each command in both terminals.
 
 ```bash
-# Start syncing messages (run this in the background or a separate terminal)
 whatsapp sync
-# Press Ctrl+C when done syncing
 ```
 
-**What happens:**
-1. Connects to WhatsApp and stays connected
-2. Downloads message history from WhatsApp servers
-3. Receives new messages in real-time
-4. Stores everything in `./store/messages.db`
-5. Runs until you press Ctrl+C
+Leave sync running. It saves incoming messages and any history WhatsApp supplies in `./store/messages.db` by default. You can use tmux or screen to keep it running.
 
-**Tip**: Run sync in a tmux or screen session, or as a background service, so it keeps receiving messages.
+### Step 3 — Verify your first sync
 
-### Step 3: Basic Operations
+Open a second terminal and list recent messages from the same store.
 
 ```bash
-# List your chats
-whatsapp chats list --limit 10
+whatsapp messages list --limit 10
+```
 
-# Search for a contact
-whatsapp contacts search --query "John"
+Choose a distinctive word from a message’s `content`. Replace `meeting` below with that word and look for the same `id` in the results.
 
-# Send a message
-whatsapp send --to 1234567890 --message "Hello from CLI!"
-
-# Search messages
+```bash
 whatsapp messages search --query "meeting"
 ```
+
+If the list is empty, check the store path and try again after a new text message arrives. Press Ctrl+C in the first terminal when you want to stop receiving messages.
 
 ### Step 4: Check the Installed Version
 
@@ -282,12 +273,10 @@ whatsapp auth
 
 ### Command: `sync`
 
-**⚠️ IMPORTANT**: Run this command to fill the message database. If you do not run sync, `messages list` and `messages search` return empty results.
-
 Sync messages from WhatsApp to the local database continuously. This command:
-- Downloads message history from WhatsApp servers
+- Receives the history WhatsApp makes available
 - Receives new messages in real time
-- Stores all messages in the SQLite database
+- Saves received messages in the local SQLite database
 - Runs until you press Ctrl+C
 
 **Syntax:**
@@ -314,7 +303,7 @@ whatsapp sync
 - Registers event handlers for incoming messages and history sync
 - Processes `*events.Message` for real-time messages
 - Processes `*events.HistorySync` for message history batches
-- Stores all messages in `store/messages.db`
+- Writes received messages to `messages.db` in your store directory
 - Sends progress to stderr (does not affect JSON output)
 - Runs until interrupted (Ctrl+C)
 - Disconnects on exit
@@ -353,7 +342,7 @@ kill -INT <pid>
 ```
 
 **Use Cases:**
-1. **Initial Setup**: Run once to download all message history
+1. **Initial Setup**: Start sync and check which messages arrive
 2. **Continuous Sync**: Run as background service to receive messages
 3. **Periodic Sync**: Run via cron to update messages on a schedule
 4. **Development**: Run in terminal while testing queries
@@ -361,7 +350,7 @@ kill -INT <pid>
 **Notes:**
 - Message history sync can take time. The duration depends on the number of messages.
 - SQLite PRIMARY KEY constraints prevent duplicate messages.
-- The CLI does not download media files. It stores only metadata: type, filename, and URL.
+- Sync queues attachments for download when it receives the required media path and key. It saves successful downloads under `media/` in your store directory. Older attachments may have expired.
 - The connection stays open until you interrupt it.
 - You can restart the sync safely. It does not create duplicate messages.
 
@@ -369,7 +358,7 @@ kill -INT <pid>
 
 ### Command: `messages list`
 
-List messages from all chats or a specific chat.
+List stored messages from all chats or a specific chat.
 
 **Syntax:**
 ```bash
@@ -422,11 +411,13 @@ whatsapp messages list --chat "$JID" --limit 100
 
 **Sorting:** Messages returned in reverse chronological order (newest first)
 
+A successful empty page has `"data": null`.
+
 ---
 
 ### Command: `messages search`
 
-Search messages by content across all chats.
+Search stored message content across all chats.
 
 **Syntax:**
 ```bash
@@ -437,11 +428,11 @@ whatsapp messages search --query TEXT [OPTIONS]
 
 | Flag | Type | Required | Default | Description |
 |------|------|----------|---------|-------------|
-| `--query` | string | Yes | - | Search term (case-insensitive, partial match) |
+| `--query` | string | Yes | - | SQLite `LIKE` pattern within message content |
 | `--limit` | int | No | 20 | Maximum number of results |
-| `--page` | int | No | 0 | Page number for pagination |
+| `--page` | int | No | 0 | Page number for pagination (0-indexed) |
 
-**Returns:** Same format as `messages list`
+On success, `data` contains an array of messages as in `messages list`, or `null` if this page has no matches. Check `success` before treating `null` as an empty page.
 
 **Examples:**
 ```bash
@@ -455,11 +446,10 @@ whatsapp messages search --query "project" --limit 100
 whatsapp messages search --query "URGENT"  # Finds "urgent", "Urgent", etc.
 ```
 
-**Search Behavior:**
-- Case-insensitive
-- Partial word matching
-- Searches message content only (not sender names)
-- Returns messages from all chats
+**How search works**
+- Searches the `content` field. The CLI adds `%` before and after the query to match substrings. SQLite treats `%` as zero or more characters and `_` as one character.
+- ASCII letters match regardless of case. For accented letters, try the exact case in the message.
+- Results start with the newest matches. Use `--page 1` for the second page.
 
 ---
 
@@ -571,11 +561,12 @@ whatsapp chats list | jq '.data[] | select(.jid | endswith("@g.us"))'
 
 ### Command: `send`
 
-Send a text message to an individual or group.
+Send text or an image to an individual or group.
 
 **Syntax:**
 ```bash
 whatsapp send --to RECIPIENT --message TEXT
+whatsapp send --to RECIPIENT --image PATH [--caption TEXT]
 ```
 
 **Parameters:**
@@ -583,7 +574,9 @@ whatsapp send --to RECIPIENT --message TEXT
 | Flag | Type | Required | Default | Description |
 |------|------|----------|---------|-------------|
 | `--to` | string | Yes | - | Phone number or JID |
-| `--message` | string | Yes | - | Message text content |
+| `--message` | string | For text | - | Message text content |
+| `--image` | string | For images | - | Local image file path |
+| `--caption` | string | No | - | Caption for an image |
 
 **Recipient Formats:**
 
@@ -636,7 +629,7 @@ whatsapp send --to 1234567890 --message "Server status: $(uptime)"
 - Supports Unicode (emojis, international characters)
 
 **Limitations:**
-- The `send` command supports text messages only. To download attachments, use `media download`.
+- Choose either `--message` or `--image`. To download an attachment, use `media download`.
 - No delivery/read receipt information returned
 - Maximum message length: WhatsApp's standard limit (~65,536 characters)
 
@@ -644,7 +637,7 @@ whatsapp send --to 1234567890 --message "Server status: $(uptime)"
 
 ### Command: `media download`
 
-Download media attachments (images, videos, audio, documents) that sync stored in the local database.
+Download an image, video, audio file, or document using attachment metadata saved by sync.
 
 **Syntax:**
 ```bash
@@ -671,7 +664,7 @@ whatsapp media download --message-id ID [--chat JID] [--output PATH]
   "data": {
     "message_id": "ABCD1234",
     "chat_jid": "1234567890@s.whatsapp.net",
-    "path": "/path/to/media/1234567890@s.whatsapp.net/ABCD1234/image/ABCD1234.jpg",
+    "path": "/path/to/media/1234567890_s.whatsapp.net/ABCD1234/image/ABCD1234.jpg",
     "bytes": 204800,
     "media_type": "image",
     "mime_type": "image/jpeg",
@@ -694,10 +687,10 @@ whatsapp media download --message-id XYZ987 --chat 1234567890@s.whatsapp.net --o
 ```
 
 **Notes:**
-- Requires that `whatsapp sync` captured the message metadata first
-- The sync loop downloads media in the background, without blocking new messages
+- Requires the attachment’s direct path and media key in the local message database
+- Sync also downloads attachments in the background when it receives both fields
 - If you run the command again, it overwrites the existing file with a fresh download
-- Errors include metadata issues (an expired link or a missing direct path) or file permission problems
+- Downloads can fail if the attachment has expired, metadata is missing, or the destination is unwritable
 
 ---
 
@@ -730,8 +723,8 @@ All commands return JSON in this format:
 | Command | Data Type | Structure |
 |---------|-----------|-----------|
 | `auth` | object | `{"authenticated": bool, "message": string}` |
-| `messages list` | array | `[Message, ...]` |
-| `messages search` | array | `[Message, ...]` |
+| `messages list` | array or null | `[Message, ...]` or `null` for an empty page |
+| `messages search` | array or null | `[Message, ...]` or `null` for an empty page |
 | `contacts search` | array | `[Contact, ...]` |
 | `chats list` | array | `[Chat, ...]` |
 | `send` | object | `{"sent": bool, "recipient": string, "message": string}` |
@@ -818,6 +811,8 @@ echo "Exported to $OUTPUT_FILE"
 #!/bin/bash
 # Alert when specific keywords appear in messages
 
+set -o pipefail
+
 ALERT_RECIPIENT="your_phone@s.whatsapp.net"
 LAST_CHECK_FILE="/tmp/whatsapp_last_check"
 
@@ -830,7 +825,7 @@ fi
 
 # Search for urgent messages since last check
 MESSAGES=$(whatsapp messages search --query "URGENT" --limit 100 | \
-  jq --arg since "$LAST_CHECK" '.data[] | select(.timestamp > $since)')
+  jq --arg since "$LAST_CHECK" 'if .success then .data[]? | select(.timestamp > $since) else error(.error) end') || exit 1
 
 if [ -n "$MESSAGES" ]; then
   COUNT=$(echo "$MESSAGES" | jq -s 'length')
@@ -1053,7 +1048,8 @@ Default storage directory: `./store/`
 ```
 store/
 ├── whatsapp.db      # Session data (managed by whatsmeow)
-└── messages.db      # Message history (managed by CLI)
+├── messages.db      # Stored messages (managed by CLI)
+└── media/           # Downloaded attachments, when present
 ```
 
 **Custom Location:**
@@ -1188,9 +1184,8 @@ WhatsApp allows up to 5 linked devices. If you reach this limit:
 
 ### Privacy
 
-- **Message Storage**: All messages stored locally in SQLite
-- **No Cloud Sync**: Data never leaves your machine
-- **Media**: Metadata stored, actual files downloaded on-demand
+- **Message Storage**: The CLI saves received messages in local SQLite storage.
+- **Media**: Sync downloads available attachments in the background. You can also request a file with `media download`.
 - **Deletion**: Delete `store/` directory to remove all data
 
 ---
@@ -1425,9 +1420,9 @@ sqlite3 store/messages.db "DELETE FROM messages WHERE timestamp < datetime('now'
 
 **Problem**: Messages not appearing in searches
 
-- The CLI searches only messages stored locally
-- Messages received before the CLI was running are not stored
-- To re-sync, list messages from specific chats
+- Check that you’re using the same store as `whatsapp sync`. The default `./store` depends on your current directory.
+- Run `whatsapp messages list --limit 20` to see recent local messages. Listing and searching use messages already in the store.
+- Keep `whatsapp sync` running to receive new messages and any history WhatsApp sends. Some older messages may be missing.
 
 **Problem**: Cannot send to a group
 
@@ -1598,8 +1593,8 @@ A: Yes. WhatsApp supports up to 5 linked devices.
 
 ### Features
 
-**Q: Can I send images/videos?**
-A: Not yet. The CLI currently sends text only. Media support is planned for a future release.
+**Q: Which attachments can I send?**
+A: Use `whatsapp send` with `--image` to send an image. Add `--caption` to include a caption.
 
 **Q: Can I create/manage groups?**
 A: Not yet. The CLI currently gives read-only access to groups.
@@ -1622,7 +1617,7 @@ A: Yes, but QR code authentication needs terminal access. Use the `-it` flags fo
 A: The CLI respects system proxy settings. Set the `HTTP_PROXY` and `HTTPS_PROXY` environment variables.
 
 **Q: Can I access messages from before installing CLI?**
-A: Yes. When you run `whatsapp sync`, it downloads message history from WhatsApp servers. The amount of history depends on how long WhatsApp retains it on its servers.
+A: Sometimes. `whatsapp sync` saves the history WhatsApp supplies. Some earlier messages may be missing.
 
 ### Privacy & Security
 
@@ -1630,7 +1625,7 @@ A: Yes. When you run `whatsapp sync`, it downloads message history from WhatsApp
 A: The CLI stores all data locally, with no cloud sync. Protect your `store/` directory.
 
 **Q: Can WhatsApp detect/ban this?**
-A: The CLI uses the official WhatsApp Web protocol. The risk is low, but use it at your own discretion.
+A: The CLI uses whatsmeow, an unofficial WhatsApp Web client. We can’t predict how WhatsApp will treat your account.
 
 **Q: Is end-to-end encryption maintained?**
 A: Yes. WhatsApp's protocol encrypts all messages end-to-end.

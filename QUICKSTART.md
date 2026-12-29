@@ -16,7 +16,35 @@ go build -o whatsapp ./cmd/whatsapp
 
 Scan the QR code with your WhatsApp mobile app (Settings → Linked Devices → Link a Device).
 
-## 3. Try Commands
+## 3. Sync and verify your store
+
+Run sync from the same directory as `auth` and leave it running.
+
+```bash
+./whatsapp sync
+```
+
+Sync saves incoming messages and any history WhatsApp supplies. Some earlier messages may be missing.
+
+In a second terminal, open the same directory and check for recent messages.
+
+```bash
+./whatsapp messages list --limit 10
+```
+
+If you used `--store` for `auth`, pass the same absolute store path to each command in both terminals. If the list is empty, check the store path and try again after a new text message arrives.
+
+Choose a distinctive word from a message’s `content`. Replace `meeting` with that word and look for the same `id` in the search results.
+
+```bash
+./whatsapp messages search --query "meeting"
+```
+
+Search matches substrings in local message content. SQLite treats `%` as zero or more characters and `_` as one character. ASCII letters match regardless of case. Pages start at `--page 0`. A successful empty page has `"data": null`. [Message search reference](README.md#command-messages-search)
+
+Press Ctrl+C in the first terminal when you want to stop receiving messages.
+
+## 4. Try other commands
 
 ### List your chats
 ```bash
@@ -43,7 +71,7 @@ Scan the QR code with your WhatsApp mobile app (Settings → Linked Devices → 
 ./whatsapp send --to 1234567890@g.us --message "Hello group!"
 ```
 
-## 4. Use with Scripts
+## 5. Use with Scripts
 
 All output is JSON:
 
@@ -55,7 +83,7 @@ JID=$(./whatsapp contacts search --query "Alice" | jq -r '.data[0].jid')
 ./whatsapp send --to "$JID" --message "Hi Alice!"
 ```
 
-## 5. Use with AI/Codex
+## 6. Use with AI/Codex
 
 ```javascript
 const { execSync } = require('child_process');
@@ -72,9 +100,11 @@ if (result.success) {
 
 ## Storage
 
-The CLI stores the session and messages in `./store/`:
-- `whatsapp.db` - WhatsApp session (keep this file private)
-- `messages.db` - Message history
+The default store is `./store/` in your current directory. Keep it private.
+
+- `whatsapp.db` holds the WhatsApp session.
+- `messages.db` holds messages saved locally.
+- `media/` holds attachments that downloaded successfully. Sync queues attachments when it receives the required media path and key. To request a file manually, see [media download](README.md#command-media-download).
 
 ## Tips
 
