@@ -10,6 +10,7 @@ import (
 
 	_ "github.com/mattn/go-sqlite3"
 	"github.com/vicentereig/whatsapp-cli/internal/sqliteuri"
+	"github.com/vicentereig/whatsapp-cli/internal/types"
 )
 
 type Message struct {
@@ -139,7 +140,7 @@ func NewMessageStore(dbPath string) (*MessageStore, error) {
 		return nil, fmt.Errorf("failed to create directory: %v", err)
 	}
 
-	db, err := sql.Open("sqlite3", sqliteuri.File(dbPath)+"?_foreign_keys=on&_busy_timeout=2000")
+	db, err := sql.Open("sqlite3", sqliteuri.File(dbPath)+"?_foreign_keys=on&_busy_timeout=2000&_txlock=immediate")
 	if err != nil {
 		return nil, fmt.Errorf("failed to open database: %v", err)
 	}
@@ -173,8 +174,13 @@ func (s *MessageStore) resolveLID(jid string) string {
 }
 
 func (s *MessageStore) StoreChat(jid, name string, lastMessageTime time.Time) error {
-	jid = s.resolveLID(jid)
-	_, err := s.db.Exec(
+	return storeChat(s.db, s.resolveLID(jid), name, lastMessageTime)
+}
+
+func storeChat(db interface {
+	Exec(string, ...any) (sql.Result, error)
+}, jid, name string, lastMessageTime time.Time) error {
+	_, err := db.Exec(
 		`INSERT INTO chats (jid, name, last_message_time) VALUES (?, ?, ?)
 		ON CONFLICT(jid) DO UPDATE SET
 			name = CASE
@@ -182,7 +188,12 @@ func (s *MessageStore) StoreChat(jid, name string, lastMessageTime time.Time) er
 				WHEN chats.name IS NULL OR chats.name = '' THEN excluded.name
 				ELSE chats.name
 			END,
-			last_message_time = excluded.last_message_time`,
+			last_message_time = CASE
+				WHEN chats.last_message_time IS NULL OR julianday(excluded.last_message_time) >
+					CASE WHEN typeof(chats.last_message_time)='integer'
+						THEN julianday(chats.last_message_time, 'unixepoch')
+						ELSE julianday(chats.last_message_time) END
+				THEN excluded.last_message_time ELSE chats.last_message_time END`,
 		jid, name, lastMessageTime,
 	)
 	return err
@@ -190,32 +201,11 @@ func (s *MessageStore) StoreChat(jid, name string, lastMessageTime time.Time) er
 
 func (s *MessageStore) StoreMessage(id, chatJID, sender, content string, timestamp time.Time, isFromMe bool,
 	mediaType, filename, url, directPath, mimeType string, mediaKey, fileSHA256, fileEncSHA256 []byte, fileLength uint64) error {
-	chatJID = s.resolveLID(chatJID)
-	intFileLength := int64(0)
-	if fileLength > 0 {
-		intFileLength = int64(fileLength)
+	d := types.MessageDetails{ID: id, SourceID: id, ChatJID: chatJID, Sender: sender, Content: content, Timestamp: timestamp, IsFromMe: isFromMe}
+	if mediaType != "" {
+		d.Media = &types.MediaInfo{Type: mediaType, Filename: filename, URL: url, DirectPath: directPath, MimeType: mimeType, MediaKey: mediaKey, FileSHA256: fileSHA256, FileEncSHA256: fileEncSHA256, FileLength: fileLength}
 	}
-
-	_, err := s.db.Exec(
-		`INSERT INTO messages
-		(id, chat_jid, sender, content, timestamp, is_from_me, media_type, filename, url, direct_path, mime_type, media_key, file_sha256, file_enc_sha256, file_length)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-		ON CONFLICT(id, chat_jid) DO UPDATE SET
-			sender = excluded.sender,
-			content = excluded.content,
-			timestamp = excluded.timestamp,
-			is_from_me = excluded.is_from_me,
-			media_type = excluded.media_type,
-			filename = COALESCE(NULLIF(excluded.filename, ''), messages.filename),
-			url = excluded.url,
-			direct_path = COALESCE(NULLIF(excluded.direct_path, ''), messages.direct_path),
-			mime_type = COALESCE(NULLIF(excluded.mime_type, ''), messages.mime_type),
-			media_key = CASE WHEN excluded.media_key IS NOT NULL AND length(excluded.media_key) > 0 THEN excluded.media_key ELSE messages.media_key END,
-			file_sha256 = CASE WHEN excluded.file_sha256 IS NOT NULL AND length(excluded.file_sha256) > 0 THEN excluded.file_sha256 ELSE messages.file_sha256 END,
-			file_enc_sha256 = CASE WHEN excluded.file_enc_sha256 IS NOT NULL AND length(excluded.file_enc_sha256) > 0 THEN excluded.file_enc_sha256 ELSE messages.file_enc_sha256 END,
-			file_length = CASE WHEN excluded.file_length > 0 THEN excluded.file_length ELSE messages.file_length END`,
-		id, chatJID, sender, content, timestamp, isFromMe, mediaType, filename, url, directPath, mimeType, mediaKey, fileSHA256, fileEncSHA256, intFileLength,
-	)
+	_, err := s.IngestMessage("", d)
 	return err
 }
 
@@ -315,6 +305,12 @@ func (s *MessageStore) SearchContacts(query string) ([]Contact, error) {
 }
 
 func (s *MessageStore) GetMessageForDownload(id string, chatJID *string) (MessageDownloadInfo, error) {
+	return getMessageForDownload(s.db, id, chatJID)
+}
+
+func getMessageForDownload(db interface {
+	Query(string, ...any) (*sql.Rows, error)
+}, id string, chatJID *string) (MessageDownloadInfo, error) {
 	query := `
 		SELECT
 			m.id,
@@ -344,7 +340,7 @@ func (s *MessageStore) GetMessageForDownload(id string, chatJID *string) (Messag
 		args = append(args, *chatJID)
 	}
 
-	rows, err := s.db.Query(query, args...)
+	rows, err := db.Query(query, args...)
 	if err != nil {
 		return MessageDownloadInfo{}, err
 	}
