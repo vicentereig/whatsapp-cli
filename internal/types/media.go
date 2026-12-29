@@ -15,3 +15,16 @@ type MediaDownloadRequest struct {
 	MediaType     string
 	MimeType      string
 }
+
+type MediaInfo struct {
+	Type          string
+	Filename      string
+	URL           string
+	DirectPath    string
+	MimeType      string
+	Caption       string
+	MediaKey      []byte
+	FileSHA256    []byte
+	FileEncSHA256 []byte
+	FileLength    uint64
+}
