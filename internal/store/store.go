@@ -210,7 +210,8 @@ func (s *MessageStore) StoreMessage(id, chatJID, sender, content string, timesta
 }
 
 func (s *MessageStore) ListMessages(params ListMessagesParams) ([]Message, error) {
-	query := `SELECT m.id, m.chat_jid, c.name, m.sender, m.content, m.timestamp, m.is_from_me, COALESCE(m.media_type, '')
+	query := `SELECT m.id, m.chat_jid, COALESCE(c.name, ''), COALESCE(m.sender, ''),
+	          COALESCE(m.content, ''), m.timestamp, COALESCE(m.is_from_me, 0), COALESCE(m.media_type, '')
 	          FROM messages m JOIN chats c ON m.chat_jid = c.jid WHERE 1=1`
 	args := []interface{}{}
 
@@ -302,10 +303,10 @@ func getMessageForDownload(db interface {
 			m.id,
 			m.chat_jid,
 			c.name,
-			m.sender,
-			m.content,
+			COALESCE(m.sender, ''),
+			COALESCE(m.content, ''),
 			m.timestamp,
-			m.is_from_me,
+			COALESCE(m.is_from_me, 0),
 			COALESCE(m.media_type, ''),
 			COALESCE(m.filename, ''),
 			COALESCE(m.url, ''),

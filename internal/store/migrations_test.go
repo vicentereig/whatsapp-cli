@@ -271,3 +271,26 @@ func TestWA5StructuredSchema(t *testing.T) {
 		})
 	}
 }
+
+func TestWA8LegacyNullMessageFields(t *testing.T) {
+	path, db := archiveFixture(t, legacySchema + `
+		INSERT INTO chats(jid,last_message_time) VALUES ('club',100);
+		INSERT INTO messages(id,chat_jid,timestamp) VALUES ('blank','club',100);`)
+	s, err := NewMessageStore(path)
+	require.NoError(t, err)
+	defer s.Close()
+	rows, err := s.ListMessages(ListMessagesParams{Limit: 10})
+	require.NoError(t, err)
+	require.Len(t, rows, 1)
+	require.Empty(t, rows[0].Content)
+	require.Empty(t, rows[0].ChatName)
+	require.Empty(t, rows[0].Sender)
+	require.False(t, rows[0].IsFromMe)
+	chat := "club"
+	info, err := s.GetMessageForDownload("blank", &chat)
+	require.NoError(t, err)
+	require.Empty(t, info.Content)
+	var untouched bool
+	require.NoError(t, db.QueryRow("SELECT content IS NULL AND sender IS NULL AND is_from_me IS NULL FROM messages").Scan(&untouched))
+	require.True(t, untouched)
+}
