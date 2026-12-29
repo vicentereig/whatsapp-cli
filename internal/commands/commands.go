@@ -155,23 +155,8 @@ func (a *App) SendMessage(ctx context.Context, recipient, message string) string
 		return output.Error(err)
 	}
 
-	timestamp := time.Now()
-	chatJID := recipientToJID(recipient)
-
-	chatName := a.client.ResolveChatName(ctx, chatJID, nil)
-	if chatName == "" {
-		chatName = recipient
-	}
-
-	if err := a.store.StoreChat(chatJID, chatName, timestamp); err != nil {
-		return output.Error(fmt.Errorf("storing chat: %w", err))
-	}
-	if err := a.store.StoreMessage(
-		msgID, chatJID, "me", message, timestamp, true,
-		"", "", "", "", "",
-		nil, nil, nil, 0,
-	); err != nil {
-		return output.Error(fmt.Errorf("storing message: %w", err))
+	if err := a.archiveSent(ctx, msgID, recipient, message, nil); err != nil {
+		return output.Error(err)
 	}
 
 	return output.Success(map[string]interface{}{
@@ -192,28 +177,13 @@ func (a *App) SendImage(ctx context.Context, recipient, imagePath, caption strin
 		return output.Error(err)
 	}
 
-	timestamp := time.Now()
-	chatJID := recipientToJID(recipient)
-
-	chatName := a.client.ResolveChatName(ctx, chatJID, nil)
-	if chatName == "" {
-		chatName = recipient
-	}
-
 	content := caption
 	if content == "" {
 		content = "[Image]"
 	}
-
-	if err := a.store.StoreChat(chatJID, chatName, timestamp); err != nil {
-		return output.Error(fmt.Errorf("storing chat: %w", err))
-	}
-	if err := a.store.StoreMessage(
-		msgID, chatJID, "me", content, timestamp, true,
-		"image", filepath.Base(imagePath), "", "", "",
-		nil, nil, nil, 0,
-	); err != nil {
-		return output.Error(fmt.Errorf("storing message: %w", err))
+	media := &types.MediaInfo{Type: "image", Filename: filepath.Base(imagePath)}
+	if err := a.archiveSent(ctx, msgID, recipient, content, media); err != nil {
+		return output.Error(err)
 	}
 
 	return output.Success(map[string]interface{}{
@@ -223,6 +193,21 @@ func (a *App) SendImage(ctx context.Context, recipient, imagePath, caption strin
 		"image":     imagePath,
 		"caption":   caption,
 	})
+}
+
+func (a *App) archiveSent(ctx context.Context, id, recipient, content string, media *types.MediaInfo) error {
+	d := types.MessageDetails{
+		ID: id, SourceID: id, ChatJID: recipientToJID(recipient), Sender: "me",
+		IsFromMe: true, Timestamp: time.Now(), Content: content, Media: media,
+	}
+	name := a.client.ResolveChatName(ctx, d.ChatJID, nil)
+	if name == "" {
+		name = recipient
+	}
+	if _, err := a.store.IngestMessage(name, d); err != nil {
+		return fmt.Errorf("message sent but failed to save locally: %w", err)
+	}
+	return nil
 }
 
 func (a *App) DownloadMedia(ctx context.Context, messageID string, chatJID *string, outputPath string) string {

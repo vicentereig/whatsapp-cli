@@ -18,8 +18,6 @@ type MockMessageStore struct {
 	SearchContactsFunc        func(query string) ([]store.Contact, error)
 	ListChatsFunc             func(params store.ListChatsParams) ([]store.Chat, error)
 	IngestMessageFunc         func(string, types.MessageDetails) (store.IngestResult, error)
-	StoreChatFunc             func(jid, name string, lastMessageTime time.Time) error
-	StoreMessageFunc          func(id, chatJID, sender, content string, timestamp time.Time, isFromMe bool, mediaType, filename, url, directPath, mimeType string, mediaKey, fileSHA256, fileEncSHA256 []byte, fileLength uint64) error
 	GetMessageForDownloadFunc func(id string, chatJID *string) (store.MessageDownloadInfo, error)
 	MarkMediaDownloadedFunc   func(id, chatJID, localPath string, downloadedAt time.Time) error
 	CloseFunc                 func() error
@@ -51,20 +49,6 @@ func (m *MockMessageStore) IngestMessage(name string, d types.MessageDetails) (s
 		return m.IngestMessageFunc(name, d)
 	}
 	return store.IngestResult{ChatJID: d.ChatJID, Written: true}, nil
-}
-
-func (m *MockMessageStore) StoreChat(jid, name string, lastMessageTime time.Time) error {
-	if m.StoreChatFunc != nil {
-		return m.StoreChatFunc(jid, name, lastMessageTime)
-	}
-	return nil
-}
-
-func (m *MockMessageStore) StoreMessage(id, chatJID, sender, content string, timestamp time.Time, isFromMe bool, mediaType, filename, url, directPath, mimeType string, mediaKey, fileSHA256, fileEncSHA256 []byte, fileLength uint64) error {
-	if m.StoreMessageFunc != nil {
-		return m.StoreMessageFunc(id, chatJID, sender, content, timestamp, isFromMe, mediaType, filename, url, directPath, mimeType, mediaKey, fileSHA256, fileEncSHA256, fileLength)
-	}
-	return nil
 }
 
 func (m *MockMessageStore) GetMessageForDownload(id string, chatJID *string) (store.MessageDownloadInfo, error) {
