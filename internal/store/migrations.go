@@ -41,6 +41,22 @@ func archiveMigrations() []archiveMigration {
 				PRIMARY KEY (id, chat_jid)
 			)`,
 		}},
+		{ddl: []string{ // v3
+			// Only the latest response per participant is needed. Keep the
+			// public aggregate separate from private replay state.
+			`CREATE TABLE response_state (
+				id TEXT NOT NULL, chat_jid TEXT NOT NULL,
+				state TEXT NOT NULL, summary TEXT NOT NULL,
+				PRIMARY KEY (id, chat_jid),
+				FOREIGN KEY (id, chat_jid) REFERENCES message_details(id, chat_jid)
+					ON DELETE CASCADE DEFERRABLE INITIALLY DEFERRED
+			)`,
+			`CREATE TABLE pending_responses (
+				id TEXT NOT NULL, chat_jid TEXT NOT NULL,
+				kind TEXT NOT NULL CHECK (kind IN ('event','poll')), state TEXT NOT NULL,
+				PRIMARY KEY (id, chat_jid, kind)
+			)`,
+		}},
 	}
 }
 
