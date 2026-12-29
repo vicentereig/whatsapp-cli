@@ -2,6 +2,14 @@
 
 All notable changes to this project will be documented in this file.
 
+## v1.4.0 (unreleased)
+
+- Find invitations by title or venue and polls by question or option with `messages search`. Use `--chat` to narrow the results.
+- Run `events list` to see scheduled starts and cancellations. Use `--after` (inclusive) and `--before` (exclusive) to filter by start time. Run `polls list` for questions and choices, newest first.
+- Both lists show locally observed responses. Counts can be partial or unknown. Encrypted live RSVPs require readable history. These commands work offline and never send a vote or RSVP.
+- **Before upgrading**, stop older CLI processes and back up the entire private store. The first command that opens `messages.db`, even a search, upgrades it automatically. Keep using the same `--store`. Existing blank rows need the original details from WhatsApp to become searchable.
+- Sync reports archive write failures and counts committed changes. Replayed messages preserve newer edits and cancellations.
+
 ## v1.3.5 - 2026-12-28
 
 - Fixed a `Client outdated (405)` error that prevented `whatsapp auth` from showing a QR code. The CLI now uses a newer WhatsApp Web version from `whatsmeow`.

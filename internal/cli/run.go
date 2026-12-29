@@ -16,7 +16,7 @@ import (
 	"github.com/vicentereig/whatsapp-cli/internal/output"
 )
 
-const Version = "1.3.5"
+const Version = "1.4.0"
 
 const (
 	// defaultTimeout is the maximum duration for non-sync commands

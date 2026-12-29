@@ -1,105 +1,59 @@
-# Release Guide (v1.0.0 and onward)
+# Release guide
 
-This guide explains how to cut a tagged release. A release supports `go install`, pre-built binaries, and source builds for WhatsApp CLI.
+Pushing a `v*` tag starts the [release workflow](../.github/workflows/release.yml). It publishes signed assets on GitHub, then pushes the formula to [homebrew-tap](https://github.com/vicentereig/homebrew-tap). Confirm authorization for **both** changes before tagging. Website deployment is separate.
 
-## Semantic Versioning
+## Check the candidate
 
-- Use tags that follow `vMAJOR.MINOR.PATCH`, for example `v1.0.0` or `v1.0.1`.
-- Follow semver rules: increment PATCH for bug fixes, MINOR for backward-compatible features, MAJOR for breaking changes.
-- The command `go install github.com/vicentereig/whatsapp-cli@v1.0.0` resolves to that tag automatically. Never retag an existing version.
+1. Choose a free semantic version. Check `cli.Version` in [run.go](../internal/cli/run.go), the [changelog](../CHANGELOG.md), setup and upgrade instructions, website and approved release title and body. Replace the unreleased marker with the release date when preparing the final commit.
+2. Run `go mod tidy -diff`, `go test -count=1 ./...`, `go test -race -count=1 ./...` and `go vet ./...`. Run `npm ci --prefix tests/website` and `npm test --prefix tests/website` with Playwright Chromium installed. The [archive tests](../ride_archive_test.go) cover fresh and upgraded stores with synthetic data.
+3. Confirm `HOMEBREW_TAP_TOKEN` can push to the tap’s default branch. Check that `Formula/whatsapp-cli.rb` uses the formula version in each download URL and has a SHA-256 line immediately after each Darwin and Linux archive URL for amd64 and arm64.
+4. Require a clean worktree, green CI and approval for the exact commit. Never move an existing tag.
 
-## Pre-Release Checklist
+## Tag the approved commit
 
-1. Make sure that the repo is clean and tests pass: `go test ./...`.
-2. Run `go mod tidy` so dependency metadata matches the source.
-3. Update the documentation (README, QUICKSTART, and other files) with the new version and notable changes.
-4. Review the changelog for the release notes.
-5. Commit all changes before tagging.
-
-## Tagging and Pushing
+Set `APPROVED_SHA` to the full reviewed commit ID. Run this only after release approval.
 
 ```bash
-git tag -a v1.0.0 -m "v1.0.0"
-git push origin v1.0.0
+set -eu
+tag=v1.4.0
+test "$(git rev-parse HEAD)" = "$APPROVED_SHA"
+test -z "$(git status --porcelain)"
+existing=$(git ls-remote --tags origin "refs/tags/$tag")
+test -z "$existing"
+git tag -a "$tag" "$APPROVED_SHA" -m "$tag"
+git push origin "refs/tags/$tag"
 ```
 
-Replace `v1.0.0` with the correct version number. When you push the tag, the release workflow starts.
+Follow the Actions run through tests, all five CGO builds, publication and the tap update. Release builds embed the tag with `-X main.version=` followed by the tag. A source build or `go install` uses the version constant without the leading `v`. The module root installs `whatsapp-cli` and `/cmd/whatsapp` installs `whatsapp`.
 
-## GitHub Release Automation
+## Verify the assets
 
-The workflow in `.github/workflows/release.yml` runs automatically for tags that match `v*`:
-
-1. Runs `go test ./...` on Ubuntu to check that the tag is healthy.
-2. Builds CGO-enabled binaries for:
-   - Linux: `amd64`, `arm64`
-   - macOS: `amd64`, `arm64`
-   - Windows: `amd64`
-3. Embeds the tag, for example `v1.0.0`, into the binary using Go ldflags. The workflow checks both `whatsapp version` and `whatsapp-cli version` on native builds and under QEMU on Linux ARM64.
-4. Packages binaries as:
-   - Linux/macOS: `whatsapp-cli-<os>-<arch>.tar.gz`
-   - Windows: `whatsapp-cli-windows-amd64.zip`
-   - Archives include both command names and retain the original platform-specific binary.
-5. Generates a SHA-256 checksum file for each archive and merges the files into `checksums.txt`.
-6. Signs every uploaded file — tarballs, zip files, and checksums — with Sigstore cosign, using GitHub's OIDC identity. This produces `.sig` and `.pem` companion files.
-7. Publishes the artifacts, checksums, and cosign metadata to the GitHub Release for the tag.
-
-## Pre-Built Binary Distribution
-
-After the workflow finishes:
-
-1. Visit the GitHub Release page for the tag.
-2. Make sure that the tar files, the zip file, and `checksums.txt` are attached.
-3. Add clear release notes (highlights, breaking changes, upgrade instructions).
-4. In the documentation, link to the release download URLs.
-
-To install the release, users run these commands:
+Download the five archives, `checksums.txt` and all six matching `.sig` and `.pem` pairs from the release into an empty directory. Use Bash, GNU coreutils and [Cosign](https://docs.sigstore.dev/cosign/verifying/verify/) to verify each file against the exact tagged workflow. Check the manifest’s membership as well as the hashes.
 
 ```bash
-# Example for Linux amd64
-wget https://github.com/vicentereig/whatsapp-cli/releases/download/v1.0.0/whatsapp-cli-linux-amd64.tar.gz
-wget https://github.com/vicentereig/whatsapp-cli/releases/download/v1.0.0/checksums.txt
-shasum -a 256 -c checksums.txt --ignore-missing
-tar -xzf whatsapp-cli-linux-amd64.tar.gz
-chmod +x whatsapp-cli-linux-amd64
-sudo mv whatsapp-cli-linux-amd64 /usr/local/bin/whatsapp-cli
+set -euo pipefail
+tag=v1.4.0
+identity="https://github.com/vicentereig/whatsapp-cli/.github/workflows/release.yml@refs/tags/$tag"
+archives=(
+  whatsapp-cli-darwin-amd64.tar.gz whatsapp-cli-darwin-arm64.tar.gz
+  whatsapp-cli-linux-amd64.tar.gz whatsapp-cli-linux-arm64.tar.gz
+  whatsapp-cli-windows-amd64.zip
+)
+for file in checksums.txt "${archives[@]}"; do
+  cosign verify-blob "$file" \
+    --certificate "$file.pem" --signature "$file.sig" \
+    --certificate-identity "$identity" \
+    --certificate-oidc-issuer https://token.actions.githubusercontent.com
+done
+diff <(printf '%s\n' "${archives[@]}" | sort) <(awk '{print $2}' checksums.txt | sort)
+sha256sum --strict -c checksums.txt
 ```
 
-To check provenance with Sigstore, run:
+Each archive must include the platform binary and both command names. Extract into separate directories and run `whatsapp version` and `whatsapp-cli version` on each supported target. Both must report the tag in `data.version`. Linux arm64 uses QEMU in CI. The [packaging script](../.github/scripts/package.sh) skips runtime checks for macOS amd64, so test that build on Intel or under Rosetta.
 
-```bash
-cosign verify-blob \
-  --certificate whatsapp-cli-linux-amd64.tar.gz.pem \
-  --signature whatsapp-cli-linux-amd64.tar.gz.sig \
-  whatsapp-cli-linux-amd64.tar.gz
-```
+## Verify publication and upgrades
 
-Expected identity:
-
-- Issuer: `https://token.actions.githubusercontent.com`
-- Subject/workflow: `repo:vicentereig/whatsapp-cli:ref:refs/tags/v*`
-
-## Supporting `go install`
-
-Use `go install github.com/vicentereig/whatsapp-cli/cmd/whatsapp@latest` for the primary command. The module root still installs `whatsapp-cli`.
-
-- Once the tag exists, `go install github.com/vicentereig/whatsapp-cli@v1.0.0` installs the release.
-- If you need a patch, cut a new tag, for example `v1.0.1`. Never retag in place.
-
-## Source Builds
-
-The README already describes the source-build flow:
-
-```bash
-git clone https://github.com/vicentereig/whatsapp-cli.git
-cd whatsapp-cli
-go mod download
-go build -o whatsapp ./cmd/whatsapp
-```
-
-When dependencies or build flags change, keep that section updated.
-
-## Post-Release
-
-1. Monitor issues or discussions for regressions.
-2. Plan the next version number to match the upcoming changes.
-3. If the process changes, for example with new targets or signing requirements, keep `docs/RELEASE.md` updated.
+- Confirm the public tag resolves to the approved commit. Replace generated notes with the reviewed title and body, preserving the comparison link and assets. Read back the published notes and check the download links. Record the release URL and Actions run.
+- Inspect the pushed formula at its tap commit. Compare the version, four URLs and four hashes to the signed release. In isolated Homebrew environments, refresh the tap and test both a fresh install and an upgrade from the previous version. Check both aliases, run `brew test vicentereig/tap/whatsapp-cli` and record whether a formula test exists. Exercise `events list` and `polls list` on a disposable legacy fixture using the same `--store`. Record the tap SHA, formula URL and actual platform coverage.
+- If only the tap fails, report the partial release and seek authorization for a targeted job retry or formula fix. Keep the published release and tag intact.
+- Once packages are available, pin the released commit as `WHATSAPP_CLI_SHA` in the website project. Run `bin/assemble-sites` and `bin/verify-assembled-sites` and inspect `BUILD-METADATA.txt`. After authorized deployment, check the live version, assets, release links, tabs and copy controls on desktop and mobile.
