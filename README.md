@@ -1,11 +1,8 @@
 # WhatsApp CLI - Complete Reference
 
-> **For Humans & LLMs**: This document covers the WhatsApp CLI tool: installation, usage, the API reference, examples, architecture, and troubleshooting. Humans and large language models can both read it.
+WhatsApp CLI syncs chats to a local SQLite archive. Search for a ride by venue, check when it starts and see which route people voted for. You can also send text and images or download attachments.
 
-**Version**: 1.3.5
-**Repository**: https://github.com/vicentereig/whatsapp-cli
-**License**: MIT
-**Language**: Go 1.26+
+**Upgrading to v1.4.0?** [Back up your store](#upgrade-an-existing-store) before running a query. Even a search can upgrade the database.
 
 ---
 
@@ -13,8 +10,12 @@
 
 - [Overview](#overview)
 - [Installation](#installation)
+- [Upgrade an existing store](#upgrade-an-existing-store)
 - [Quick Start](#quick-start)
 - [Complete Command Reference](#complete-command-reference)
+  - [Search messages](#command-messages-search)
+  - [Events](#command-events-list) and [polls](#command-polls-list)
+  - [Read response counts](#read-response-counts)
 - [JSON Response Format](#json-response-format)
 - [Usage Examples](#usage-examples)
 - [Integration with LLMs/AI Tools](#integration-with-llmsai-tools)
@@ -32,35 +33,9 @@
 
 ## Overview
 
-### What is WhatsApp CLI?
+The CLI uses `whatsmeow` and the unofficial WhatsApp Web protocol. Link your phone with a QR code. Keep `sync` running to save new messages and any history WhatsApp supplies. You can list and search saved messages, events and polls offline without sending anything.
 
-WhatsApp CLI is a standalone command-line tool for WhatsApp. It uses the WhatsApp Web multidevice protocol. Every command returns structured JSON output. Use it for:
-
-- **Automation**: Shell scripts, cron jobs, CI/CD pipelines
-- **AI Integration**: Codex, Claude Code, GPT-based tools
-- **Data Analysis**: Extract and analyze WhatsApp conversations
-- **Custom Applications**: Build tools on top of WhatsApp
-
-### Key Features
-
-| Feature | Description |
-|---------|-------------|
-| **Zero Dependencies** | Single compiled binary (21MB), no runtime required |
-| **JSON Output** | All commands return structured JSON for easy parsing |
-| **Persistent Sessions** | Authenticate once via QR code, auto-reconnect for ~20 days |
-| **Local Storage** | SQLite database, no cloud dependencies |
-| **Full Messaging** | Send, receive, search messages; manage contacts & chats |
-| **Group Support** | Send/receive messages in group chats |
-| **TDD Implementation** | 100% test coverage, production-ready |
-
-### System Requirements
-
-- **Operating System**: Linux, macOS, Windows
-- **Architecture**: x86_64, ARM64
-- **Go Version**: 1.26+ (for building from source)
-- **Storage**: ~50MB for binary + variable for message database
-- **Network**: Internet connection required
-- **WhatsApp Account**: Active WhatsApp account with smartphone
+Release archives support Linux and macOS on amd64 and arm64, and Windows on amd64. Building from source requires Go 1.26 or later and a C compiler for SQLite. You need a WhatsApp account and network access to link, sync, send or download media.
 
 ---
 
@@ -81,26 +56,9 @@ brew tap vicentereig/tap
 brew install whatsapp-cli
 ```
 
-### Method 2: Download Pre-built Binary
+### Method 2: Download a release archive
 
-```bash
-# Linux (x86_64)
-curl -LO https://github.com/vicentereig/whatsapp-cli/releases/latest/download/whatsapp-cli-linux-amd64.tar.gz
-tar -xzf whatsapp-cli-linux-amd64.tar.gz
-sudo mv whatsapp whatsapp-cli /usr/local/bin/
-
-# macOS (ARM64 - M1/M2/M3)
-curl -LO https://github.com/vicentereig/whatsapp-cli/releases/latest/download/whatsapp-cli-darwin-arm64.tar.gz
-tar -xzf whatsapp-cli-darwin-arm64.tar.gz
-sudo mv whatsapp whatsapp-cli /usr/local/bin/
-
-# macOS (Intel)
-curl -LO https://github.com/vicentereig/whatsapp-cli/releases/latest/download/whatsapp-cli-darwin-amd64.tar.gz
-tar -xzf whatsapp-cli-darwin-amd64.tar.gz
-sudo mv whatsapp whatsapp-cli /usr/local/bin/
-
-# Windows (x86_64) - download and extract whatsapp-cli-windows-amd64.zip from releases page
-```
+Choose the archive for your OS and CPU from [GitHub Releases](https://github.com/vicentereig/whatsapp-cli/releases). [Verify the signatures and checksums](docs/RELEASE.md#verify-the-assets) before extracting it. On Linux and macOS, move `whatsapp` and its `whatsapp-cli` symlink together to a directory on your `PATH`. On Windows, put both `.exe` commands on your `PATH`.
 
 ### Method 3: Build from Source
 
@@ -131,18 +89,32 @@ go install github.com/vicentereig/whatsapp-cli/cmd/whatsapp@latest
 go install github.com/vicentereig/whatsapp-cli@latest
 ```
 
-### Release & Distribution Notes
+For a reproducible installation, replace `@latest` with a published version tag. See the [release guide](docs/RELEASE.md) for packaging and verification.
 
-- Version tags use semantic versioning (`vMAJOR.MINOR.PATCH`). For reproducible builds, use a specific tag, for example `v1.0.0`, with `go install github.com/vicentereig/whatsapp-cli@v1.0.0`.
-- The [GitHub Releases](https://github.com/vicentereig/whatsapp-cli/releases) page has pre-built artifacts for Linux, macOS, and Windows. Each archive has a matching SHA-256 entry in `checksums.txt`. Before you install, run `shasum -a 256 -c checksums.txt --ignore-missing` to verify the archive.
-- Archives retain their platform-specific filenames. On Windows, put `whatsapp.exe` and `whatsapp-cli.exe` together on your `PATH`.
-- Each uploaded file, including `checksums.txt`, also has a Sigstore cosign signature (`.sig`) and certificate (`.pem`). To verify a file, run `cosign verify-blob --certificate <file>.pem --signature <file>.sig <file>`. GitHub Actions uses OIDC identities, so you can enforce provenance during verification.
-- To build from source, follow Method 3. Use this method to audit the code, change compilation flags, or test changes before you tag a release.
-- Maintainers can follow the steps in `docs/RELEASE.md`. It covers `go install`, source builds, and GitHub Release automation.
+## Upgrade an existing store
+
+1. Stop **all** CLI processes that use the store, including background sync jobs and older writers. Locate the directory containing `messages.db` and `whatsapp.db`. By default it’s `./store` relative to the directory where you ran `auth`.
+2. Copy the whole directory, including media and SQLite side files, to a private backup outside the store. It contains messages and linked device credentials. Verify the copy before continuing.
+3. Upgrade using your installation method. For Homebrew, once the new formula is available, run `brew upgrade vicentereig/tap/whatsapp-cli`. Run `whatsapp version` to check for `v1.4.0` (`1.4.0` for source builds). Help and version leave both databases untouched.
+4. Use the same absolute `--store` path for every command. With the default store, run the following from the original directory. For a custom store, replace the first line with your absolute store path.
+
+```bash
+STORE="$PWD/store"
+whatsapp --store "$STORE" messages list --limit 1 &&
+  whatsapp --store "$STORE" sync
+```
+
+The first command to open `messages.db` upgrades its schema automatically, even if you only list or search messages. Check that the first command succeeds before restarting sync. The upgrade notice goes to stderr. Keep older binaries away from the upgraded store.
+
+**Why are some invitations still blank?** Earlier versions sometimes saved empty message text without the invitation or poll details. The upgrade preserves those rows. Sync can fill them in if WhatsApp sends the originals again. Upgrading does not fetch missing history.
+
+If the upgrade fails or you need to downgrade, follow [database recovery](#database-issues).
 
 ---
 
 ## Quick Start
+
+Use the same directory throughout. If you built the binary locally, follow the [source quick start](QUICKSTART.md).
 
 ### Step 1: First-Time Authentication
 
@@ -196,23 +168,17 @@ whatsapp messages search --query "meeting"
 
 If the list is empty, check the store path and try again after a new text message arrives. Press Ctrl+C in the first terminal when you want to stop receiving messages.
 
-### Step 4: Check the Installed Version
+### Step 4 — Find events and polls
+
+Search for a venue or an answer option from a synced chat. Use the matching `chat_jid` and `id` to find the invitation or poll in the lists. Add `--chat JID` to narrow each command to one chat.
 
 ```bash
-whatsapp version
+whatsapp messages search --query "East Gate"
+whatsapp events list
+whatsapp polls list
 ```
 
-**Example Output:**
-
-```json
-{
-  "success": true,
-  "data": {
-    "version": "v1.1.0"
-  },
-  "error": null
-}
-```
+For the ride time, read `event.start`. The message’s `timestamp` tells you when someone sent the invitation. Check `event.canceled` before setting out. [Read response counts](#read-response-counts) to see how much of the vote or RSVP history is available.
 
 ---
 
@@ -233,6 +199,10 @@ whatsapp --store /var/lib/whatsapp chats list
 
 ---
 
+### Command: `version`
+
+Run `whatsapp version` to read `data.version` without opening a store. Use `whatsapp --help` for plain-text usage.
+
 ### Command: `auth`
 
 Authenticate with WhatsApp via QR code.
@@ -249,8 +219,8 @@ whatsapp auth
 {
   "success": true,
   "data": {
-    "authenticated": boolean,
-    "message": string
+    "authenticated": true,
+    "message": "Successfully authenticated"
   },
   "error": null
 }
@@ -298,61 +268,9 @@ whatsapp sync
 }
 ```
 
-**Behavior:**
-- Connects to WhatsApp (authenticates if needed)
-- Registers event handlers for incoming messages and history sync
-- Processes `*events.Message` for real-time messages
-- Processes `*events.HistorySync` for message history batches
-- Writes received messages to `messages.db` in your store directory
-- Sends progress to stderr (does not affect JSON output)
-- Runs until interrupted (Ctrl+C)
-- Disconnects on exit
+Sync reports progress on stderr and returns JSON on stdout when it stops. `messages_count` counts committed message changes during this run, excluding duplicates and pending edits. An archive write failure stops sync and reports how many changes committed.
 
-**Progress Output (stderr):**
-```
-🚀 Starting WhatsApp sync...
-✓ Connected to WhatsApp
-🔄 Listening for messages... (Press Ctrl+C to stop)
-📜 Processing history sync (42 conversations)...
-💬 Synced 1234 messages...
-^C
-✓ Sync completed. Total messages synced: 1234
-```
-
-**Examples:**
-
-```bash
-# Basic sync - run in foreground
-whatsapp sync
-
-# Run in background (recommended for continuous syncing)
-whatsapp sync > sync.json 2> sync.log &
-
-# Run in tmux/screen session
-tmux new -s whatsapp
-whatsapp sync
-# Detach with Ctrl+B D
-
-# Run with custom storage directory
-whatsapp --store /var/lib/whatsapp sync
-
-# Stop sync gracefully
-kill -INT <pid>
-# Or press Ctrl+C in foreground
-```
-
-**Use Cases:**
-1. **Initial Setup**: Start sync and check which messages arrive
-2. **Continuous Sync**: Run as background service to receive messages
-3. **Periodic Sync**: Run via cron to update messages on a schedule
-4. **Development**: Run in terminal while testing queries
-
-**Notes:**
-- Message history sync can take time. The duration depends on the number of messages.
-- SQLite PRIMARY KEY constraints prevent duplicate messages.
-- Sync queues attachments for download when it receives the required media path and key. It saves successful downloads under `media/` in your store directory. Older attachments may have expired.
-- The connection stays open until you interrupt it.
-- You can restart the sync safely. It does not create duplicate messages.
+Sync queues attachments for download when it receives the required media path and key. It saves successful downloads under `media/` in your store directory. Older attachments may have expired.
 
 ---
 
@@ -385,8 +303,7 @@ whatsapp messages list [OPTIONS]
       "sender": "1234567890",
       "content": "Message text content",
       "timestamp": "2025-10-26T10:30:00Z",
-      "is_from_me": false,
-      "media_type": ""
+      "is_from_me": false
     }
   ],
   "error": null
@@ -417,7 +334,7 @@ A successful empty page has `"data": null`.
 
 ### Command: `messages search`
 
-Search stored message content across all chats.
+Search locally saved `content`, including event titles, descriptions, venues, poll questions and option names. Edits update the searchable text. Search returns the usual message fields. Use the lists below for structured details and response counts.
 
 **Syntax:**
 ```bash
@@ -428,7 +345,8 @@ whatsapp messages search --query TEXT [OPTIONS]
 
 | Flag | Type | Required | Default | Description |
 |------|------|----------|---------|-------------|
-| `--query` | string | Yes | - | SQLite `LIKE` pattern within message content |
+| `--query` | string | Yes | - | Nonblank SQLite `LIKE` pattern within message content |
+| `--chat` | string | No | - | Restrict matches to a chat JID |
 | `--limit` | int | No | 20 | Maximum number of results |
 | `--page` | int | No | 0 | Page number for pagination (0-indexed) |
 
@@ -450,6 +368,48 @@ whatsapp messages search --query "URGENT"  # Finds "urgent", "Urgent", etc.
 - Searches the `content` field. The CLI adds `%` before and after the query to match substrings. SQLite treats `%` as zero or more characters and `_` as one character.
 - ASCII letters match regardless of case. For accented letters, try the exact case in the message.
 - Results start with the newest matches. Use `--page 1` for the second page.
+
+---
+
+### Command: `events list`
+
+```text
+whatsapp events list [--chat JID] [--after TIME] [--before TIME] [--limit N] [--page N]
+```
+
+Events appear in order of scheduled start, earliest first, including past events. For upcoming events, pass the current time to `--after`. Use RFC 3339 with seconds and a UTC offset or `Z`, such as `2027-01-10T09:00:00+01:00`. The range includes `--after` and excludes `--before`. If you give both, the first must be earlier. Events without a known start appear last and drop out when you set either bound.
+
+Each row includes the [message fields](#message-object), `event` and `responses`. When available, `event` includes `title`, `description`, `location` (including `name` and `address`), `join_link`, `start`, `end` and `canceled`. Scheduled times use your computer’s local offset at that instant. Search text uses UTC. Canceled invitations remain visible with `event.canceled: true`. An omitted flag means the status is unknown.
+
+### Command: `polls list`
+
+```text
+whatsapp polls list [--chat JID] [--limit N] [--page N]
+```
+
+Polls appear newest first by message time. Each row includes the message fields, `poll` and `responses`. Read `poll.question` and the ordered `poll.options`. An option can have a `name` or `datetime`. The poll may include `selectable_options_count` and `end`.
+
+### Filters and empty pages
+
+Both lists and the message commands default to `--limit 20 --page 0`. Use a positive limit and a nonnegative page. A chat filter matches the phone JID and its linked `@lid` identifier when the store knows the mapping. The row keeps its stored `chat_jid`.
+
+**No results?** A successful empty event or poll page has `"data": []`. Check the store path, start at page zero and try removing chat and time filters. The lists only include invitations and polls whose details reached this archive. A text message mentioning a ride can match search without creating an event.
+
+### Read response counts
+
+The lists report aggregate counts without naming respondents. They never send a vote or RSVP. Check `responses.availability` before interpreting the numbers.
+
+| Value | Meaning |
+|-------|---------|
+| `observed` | Counts reflect readable updates in this store. WhatsApp may have supplied only part of the chat history. |
+| `partial` | Some updates could not be counted. Known counts can be lower than the actual totals. Unknown counts are `null`. |
+| `unavailable` | No usable responses are available. The total and individual counts are `null`. |
+
+`responses.total` counts observed respondents with an active response. One voter can choose several options, so adding the option counts can overstate the number of people. A numeric zero means the archive recorded no active responses for that count. A `null` count means unknown.
+
+- For polls, `responses.option_counts` follows the order of `poll.options`.
+- For events, `responses.rsvps` groups replies into `going`, `not_going` and `maybe`. The CLI needs readable history to count encrypted live RSVPs.
+- When present, `responses.reasons` explains gaps in coverage. Replaying a vote does not count it twice.
 
 ---
 
@@ -548,7 +508,7 @@ whatsapp chats list --limit 100
 whatsapp chats list --query "Team"
 
 # Get list of all group chats
-whatsapp chats list | jq '.data[] | select(.jid | endswith("@g.us"))'
+whatsapp chats list | jq '.data[]? | select(.jid | endswith("@g.us"))'
 ```
 
 **Sorting:** Chats ordered by `last_message_time` (most recent first)
@@ -592,6 +552,7 @@ whatsapp send --to RECIPIENT --image PATH [--caption TEXT]
   "success": true,
   "data": {
     "sent": true,
+    "id": "msg_unique_id",
     "recipient": "1234567890",
     "message": "Hello!"
   },
@@ -624,7 +585,7 @@ whatsapp send --to 1234567890 --message "Server status: $(uptime)"
 
 **Behavior:**
 - Requires active connection (authenticates if needed)
-- Message stored locally in database
+- If the CLI reports that the message was sent but saving failed, check the chat before retrying to avoid a duplicate.
 - Returns immediately after sending (does not wait for delivery)
 - Supports Unicode (emojis, international characters)
 
@@ -696,14 +657,14 @@ whatsapp media download --message-id XYZ987 --chat 1234567890@s.whatsapp.net --o
 
 ## JSON Response Format
 
-All commands return JSON in this format:
+Command results use a JSON envelope. Help is plain text. Check the exit status and `success` before reading `data`.
 
 ### Success Response
 
 ```json
 {
   "success": true,
-  "data": <result_data>,
+  "data": [],
   "error": null
 }
 ```
@@ -725,9 +686,14 @@ All commands return JSON in this format:
 | `auth` | object | `{"authenticated": bool, "message": string}` |
 | `messages list` | array or null | `[Message, ...]` or `null` for an empty page |
 | `messages search` | array or null | `[Message, ...]` or `null` for an empty page |
-| `contacts search` | array | `[Contact, ...]` |
-| `chats list` | array | `[Chat, ...]` |
-| `send` | object | `{"sent": bool, "recipient": string, "message": string}` |
+| `events list` | array | Messages with `event` and `responses`, or `[]` |
+| `polls list` | array | Messages with `poll` and `responses`, or `[]` |
+| `version` | object | `version` |
+| `sync` | object | `synced` and `messages_count` on successful stop |
+| `media download` | object | Message, saved file path and download metadata |
+| `contacts search` | array or null | `[Contact, ...]` |
+| `chats list` | array or null | `[Chat, ...]` |
+| `send` | object | `sent`, `id`, `recipient` and either `message` or `image` and `caption` |
 
 ---
 
@@ -853,7 +819,7 @@ whatsapp chats list | jq '.data | length'
 # Output: 42
 
 # Filter and transform
-whatsapp messages list | jq '[.data[] | {name: .chat_name, msg: .content}]'
+whatsapp messages list | jq '[.data[]? | {name: .chat_name, msg: .content}]'
 ```
 
 ### Python Integration
@@ -861,12 +827,13 @@ whatsapp messages list | jq '[.data[] | {name: .chat_name, msg: .content}]'
 ```python
 #!/usr/bin/env python3
 import subprocess
+import shlex
 import json
 
 def whatsapp_cli(command):
     """Execute whatsapp command and return parsed JSON."""
     result = subprocess.run(
-        ['whatsapp'] + command.split(),
+        ['whatsapp'] + shlex.split(command),
         capture_output=True,
         text=True
     )
@@ -875,7 +842,7 @@ def whatsapp_cli(command):
 # Search contacts
 contacts = whatsapp_cli('contacts search --query "Team"')
 if contacts['success']:
-    for contact in contacts['data']:
+    for contact in contacts['data'] or []:
         print(f"{contact['name']}: {contact['jid']}")
 
 # Send message
@@ -955,10 +922,10 @@ if (contacts.success) {
 
 ```typescript
 interface Message {
-  id: string;                    // Unique message ID
+  id: string;                    // Unique within this chat
   chat_jid: string;              // Chat identifier (JID)
-  chat_name: string;             // Display name of chat
-  sender: string;                // Phone number of sender
+  chat_name?: string;            // Display name of chat
+  sender: string;                // Sender identifier
   content: string;               // Message text content
   timestamp: string;             // ISO 8601 timestamp
   is_from_me: boolean;           // true if sent by you
@@ -975,8 +942,7 @@ interface Message {
   "sender": "1234567890",
   "content": "See you at the meeting!",
   "timestamp": "2025-10-26T14:30:00Z",
-  "is_from_me": false,
-  "media_type": ""
+  "is_from_me": false
 }
 ```
 
@@ -984,7 +950,7 @@ interface Message {
 
 ```typescript
 interface Contact {
-  phone_number: string;          // Phone number (without country code prefix)
+  phone_number: string;          // Part of the JID before @
   name: string;                  // Display name
   jid: string;                   // WhatsApp JID
 }
@@ -1025,6 +991,7 @@ WhatsApp uses JIDs to identify chats:
 | Type | Format | Example |
 |------|--------|---------|
 | Individual | `{phone}@s.whatsapp.net` | `1234567890@s.whatsapp.net` |
+| Linked identifier | `{id}@lid` | `123@lid` |
 | Group | `{group_id}@g.us` | `120363012345678901@g.us` |
 
 **Extracting Components:**
@@ -1071,69 +1038,12 @@ whatsapp --store /var/lib/whatsapp chats list
 **Recommended Permissions:**
 ```bash
 chmod 600 store/whatsapp.db
-chown $USER:$USER store/whatsapp.db
+chmod 700 store/
 ```
 
 ### Message Database (`messages.db`)
 
-- **Format**: SQLite3
-- **Managed by**: WhatsApp CLI
-- **Schema**:
-
-```sql
--- Chats table
-CREATE TABLE chats (
-    jid TEXT PRIMARY KEY,
-    name TEXT,
-    last_message_time TIMESTAMP
-);
-
--- Messages table
-CREATE TABLE messages (
-    id TEXT,
-    chat_jid TEXT,
-    sender TEXT,
-    content TEXT,
-    timestamp TIMESTAMP,
-    is_from_me BOOLEAN,
-    media_type TEXT,
-    filename TEXT,
-    url TEXT,
-    media_key BLOB,
-    file_sha256 BLOB,
-    file_enc_sha256 BLOB,
-    file_length INTEGER,
-    PRIMARY KEY (id, chat_jid),
-    FOREIGN KEY (chat_jid) REFERENCES chats(jid)
-);
-```
-
-### Direct Database Access
-
-```bash
-# Open with sqlite3
-sqlite3 store/messages.db
-
-# Query examples
-sqlite> SELECT COUNT(*) FROM messages;
-sqlite> SELECT chat_name, COUNT(*) FROM messages
-        JOIN chats ON messages.chat_jid = chats.jid
-        GROUP BY chat_name;
-sqlite> .quit
-```
-
-### Backup & Migration
-
-```bash
-# Backup
-tar -czf whatsapp-backup-$(date +%Y%m%d).tar.gz store/
-
-# Restore
-tar -xzf whatsapp-backup-20251026.tar.gz
-
-# Migrate to new machine
-rsync -avz store/ newserver:/path/to/store/
-```
+The CLI stores messages by `id` and `chat_jid`. It keeps event and poll details, edits and response state alongside searchable message text. See [archive migrations](docs/architecture.md#archive-migrations) for schema versions. Keep the entire store private, including downloads and backups. Follow the [upgrade instructions](#upgrade-an-existing-store) before opening an older archive.
 
 ---
 
@@ -1168,7 +1078,7 @@ whatsapp --store "$WHATSAPP_STORE" chats list
 
 #### Multi-Device Limit
 
-WhatsApp allows up to 5 linked devices. If you reach this limit:
+If WhatsApp says you’ve reached the device limit, free a slot before linking the CLI.
 
 1. Open WhatsApp on phone
 2. Go to Settings → Linked Devices
@@ -1192,82 +1102,7 @@ WhatsApp allows up to 5 linked devices. If you reach this limit:
 
 ## Architecture
 
-### System Design
-
-```
-┌─────────────────────────────────────────────────┐
-│                  whatsapp-cli                    │
-│                   (Go Binary)                    │
-├─────────────────────────────────────────────────┤
-│  ┌───────────┐  ┌──────────┐  ┌─────────────┐  │
-│  │  Commands │  │  Client  │  │   Storage   │  │
-│  │   Layer   │→ │  Wrapper │→ │   (SQLite)  │  │
-│  └───────────┘  └──────────┘  └─────────────┘  │
-│        ↓             ↓                           │
-│  ┌───────────┐  ┌──────────┐                    │
-│  │   Output  │  │whatsmeow │                    │
-│  │   (JSON)  │  │ Library  │                    │
-│  └───────────┘  └──────────┘                    │
-│                      ↓                           │
-└──────────────────────┼──────────────────────────┘
-                       ↓
-              ┌────────────────┐
-              │  WhatsApp Web  │
-              │   API (WSS)    │
-              └────────────────┘
-```
-
-### Component Layers
-
-| Layer | Location | Responsibility |
-|-------|----------|----------------|
-| **CLI** | `internal/cli/run.go` | Argument parsing, command routing |
-| **Commands** | `internal/commands/` | Business logic for each command |
-| **Client** | `internal/client/` | WhatsApp protocol wrapper |
-| **Storage** | `internal/store/` | Database operations |
-| **Output** | `internal/output/` | JSON formatting |
-
-### Dependencies
-
-```
-whatsmeow (github.com/tulir/whatsmeow)
-├── WebSocket communication
-├── Protocol buffer encoding/decoding
-├── End-to-end encryption
-└── Session management
-
-go-sqlite3 (github.com/mattn/go-sqlite3)
-└── SQLite database driver
-
-qrterminal (github.com/mdp/qrterminal)
-└── QR code rendering in terminal
-```
-
-### Build Process
-
-```bash
-# Build with all dependencies statically linked
-go build -ldflags="-s -w" -o whatsapp ./cmd/whatsapp
-
-# Cross-compile
-GOOS=linux GOARCH=amd64 go build -o whatsapp-cli-linux .
-GOOS=darwin GOARCH=arm64 go build -o whatsapp-cli-mac .
-GOOS=windows GOARCH=amd64 go build -o whatsapp-cli.exe .
-```
-
-**Binary Size Optimization:**
-```bash
-# Standard build
-go build -o whatsapp ./cmd/whatsapp          # ~21MB
-
-# Optimized build
-go build -ldflags="-s -w" .         # ~15MB
-
-# Ultra-compressed (requires UPX)
-upx --best --lzma whatsapp      # ~5MB
-```
-
-For more about the architecture, see [docs/architecture.md](docs/architecture.md).
+The [architecture guide](docs/architecture.md) covers both entry points, local queries, WhatsApp sync and SQLite storage. For CGO cross-compilation, see the [release workflow](.github/workflows/release.yml).
 
 ---
 
@@ -1320,10 +1155,7 @@ For more about the architecture, see [docs/architecture.md](docs/architecture.md
 
 ### Exit Codes
 
-| Code | Meaning |
-|------|---------|
-| 0 | Success |
-| 1 | General error (check JSON error field) |
+Message, event and poll queries return exit code 0 on success and 1 on error, with JSON on stdout. Other commands can report usage errors on stderr. Check `success` even when the process exits with code 0.
 
 ---
 
@@ -1338,8 +1170,7 @@ For more about the architecture, see [docs/architecture.md](docs/architecture.md
 echo $LANG
 # Should output: en_US.UTF-8 or similar
 
-# Try with different QR code size
-QRSIZE=small whatsapp auth
+whatsapp version
 ```
 
 **Problem**: "Session expired" after a few days
@@ -1358,9 +1189,6 @@ ping -c 3 web.whatsapp.com
 
 # Check DNS resolution
 nslookup web.whatsapp.com
-
-# Try with custom store path (permission issues)
-whatsapp --store /tmp/wa-test auth
 ```
 
 **Problem**: "WebSocket connection failed"
@@ -1373,7 +1201,7 @@ whatsapp --store /tmp/wa-test auth
 
 WhatsApp can reject an outdated WhatsApp Web version before `whatsapp auth` displays a QR code. If you see `Client outdated (405)`, upgrade the CLI and retry from the same directory so the CLI uses your existing store.
 
-For Homebrew, run `brew upgrade vicentereig/tap/whatsapp-cli`. Run `whatsapp version` to confirm the upgrade, then retry `whatsapp auth`.
+Follow the [upgrade instructions](#upgrade-an-existing-store) first. Run `whatsapp version` to confirm the upgrade, then retry `whatsapp auth`.
 
 If you build from source and the latest release still fails, try updating `whatsmeow` and rebuilding the CLI.
 
@@ -1389,32 +1217,10 @@ If the upstream library does not yet have a new version, watch the `tulir/whatsm
 
 ### Database Issues
 
-**Problem**: "Database is locked"
-
-```bash
-# Check for other processes
-ps aux | grep whatsapp
-
-# Check for stale lock files
-rm -f store/*.db-shm store/*.db-wal
-
-# If corrupted, restore from backup
-mv store/messages.db store/messages.db.bak
-# Re-run cli to recreate
-```
-
-**Problem**: "Disk full" or "No space left"
-
-```bash
-# Check database size
-du -h store/messages.db
-
-# Vacuum database to reclaim space
-sqlite3 store/messages.db "VACUUM;"
-
-# Delete old messages
-sqlite3 store/messages.db "DELETE FROM messages WHERE timestamp < datetime('now', '-30 days');"
-```
+- **Locked database or failed migration.** Pending schema changes roll back together. Stop competing writers, check permissions and free space, and retry with the same `--store`. Keep SQLite’s `-wal` and `-shm` files with the databases.
+- **Unsupported schema version.** If the archive is newer than the CLI supports, install a compatible release. Leave `PRAGMA user_version` unchanged.
+- **Unexpected or incompatible archive object.** Custom tables or indexes can fail validation. Keep the original intact and inspect a copy. Avoid modifying the schema manually.
+- **Downgrade.** Stop all writers. Set the upgraded store aside and restore the whole pre-upgrade backup into a separate empty directory. Point the older binary at the restored copy. It will lack changes made after the backup.
 
 ### Message Issues
 
@@ -1431,27 +1237,7 @@ sqlite3 store/messages.db "DELETE FROM messages WHERE timestamp < datetime('now'
 
 ### Performance Issues
 
-**Problem**: Slow searches on large databases
-
-```bash
-# Add indexes
-sqlite3 store/messages.db <<EOF
-CREATE INDEX IF NOT EXISTS idx_content ON messages(content);
-CREATE INDEX IF NOT EXISTS idx_timestamp ON messages(timestamp);
-CREATE INDEX IF NOT EXISTS idx_chat_jid ON messages(chat_jid);
-EOF
-```
-
-### Debug Mode
-
-```bash
-# Enable verbose logging (if implemented)
-export WHATSAPP_DEBUG=1
-whatsapp chats list
-
-# Check SQLite directly
-sqlite3 store/messages.db "SELECT * FROM messages LIMIT 5;"
-```
+For a large archive, narrow searches with `--chat` and use `--limit` to reduce the results per page. Adding indexes by hand can prevent the CLI from opening the archive.
 
 ---
 
@@ -1508,69 +1294,11 @@ go test -v ./...
 go test -run TestStoreMessage ./internal/store
 ```
 
-### Code Structure
+### Adding a command
 
-```
-internal/
-├── client/
-│   └── client.go          # WhatsApp client wrapper
-├── commands/
-│   └── commands.go        # CLI command implementations
-├── output/
-│   ├── output.go          # JSON formatting
-│   └── output_test.go     # Output tests
-└── store/
-    ├── store.go           # Database operations
-    └── store_test.go      # Storage tests
-```
+Add routing in [internal/cli](internal/cli/run.go) and implement the operation on [App](internal/commands/commands.go). Parse flags after the subcommand. Keep local discovery independent of the WhatsApp client. Return a JSON result through [internal/output](internal/output/output.go).
 
-### Adding New Commands
-
-1. **Define command in `internal/commands/commands.go`:**
-```go
-func (a *App) NewCommand(param string) string {
-    // Implementation
-    result := doSomething(param)
-    return output.Success(result)
-}
-```
-
-2. **Add routing in `internal/cli/run.go`:**
-```go
-case "newcommand":
-    cmdFlags := flag.NewFlagSet("newcommand", flag.ExitOnError)
-    param := cmdFlags.String("param", "", "description")
-    cmdFlags.Parse(args[1:])
-    result = app.NewCommand(*param)
-```
-
-3. **Write tests in `internal/commands/commands_test.go`:**
-```go
-func TestNewCommand(t *testing.T) {
-    // Test implementation
-}
-```
-
-### Testing Guide
-
-Follow TDD (Test-Driven Development):
-
-1. **Write test first**
-2. **Run test (it fails)**
-3. **Implement feature**
-4. **Run test (it passes)**
-5. **Refactor**
-
-**Example:**
-```go
-// store_test.go
-func TestStoreMessage(t *testing.T) {
-    store := setupTestDB(t)
-    err := store.StoreMessage("id1", "chat@s.whatsapp.net", "sender",
-        "Hello", time.Now(), false, "", "", "", nil, nil, nil, 0)
-    assert.NoError(t, err)
-}
-```
+Test both entry points with temporary stores. Use synthetic messages and injected clients for sync. See the [offline verification guide](docs/architecture.md#offline-verification).
 
 ### Contributing
 
@@ -1589,7 +1317,7 @@ A: No. This is a third-party tool. It uses the unofficial WhatsApp Web protocol,
 A: Yes. It works with personal and business accounts.
 
 **Q: Does this work on multiple devices simultaneously?**
-A: Yes. WhatsApp supports up to 5 linked devices.
+A: Yes. Check Linked Devices on your phone to see which sessions are active.
 
 ### Features
 
@@ -1597,10 +1325,10 @@ A: Yes. WhatsApp supports up to 5 linked devices.
 A: Use `whatsapp send` with `--image` to send an image. Add `--caption` to include a caption.
 
 **Q: Can I create/manage groups?**
-A: Not yet. The CLI currently gives read-only access to groups.
+A: You can read and send group messages, but you cannot create groups or manage membership.
 
 **Q: Can I see delivery/read receipts?**
-A: Not in the current version. This feature is planned for a future release.
+A: The CLI does not report delivery or read receipts.
 
 **Q: Can I receive real-time messages?**
 A: Yes. Run `whatsapp sync` to receive and store messages continuously. Run it in the background or in a tmux session.
@@ -1647,12 +1375,11 @@ A: Yes. WhatsApp's protocol encrypts all messages end-to-end.
 
 ### License
 
-MIT License - see [LICENSE](LICENSE) file
+MIT License
 
 ### Support
 
 - **Issues**: https://github.com/vicentereig/whatsapp-cli/issues
-- **Discussions**: https://github.com/vicentereig/whatsapp-cli/discussions
 - **Pull Requests**: Welcome! See [CONTRIBUTING.md](CONTRIBUTING.md)
 
 ### Acknowledgments
@@ -1664,6 +1391,6 @@ MIT License - see [LICENSE](LICENSE) file
 
 ---
 
-**Last Updated**: 2026-12-28
-**Version**: 1.3.5
+**Last Updated**: 2026-12-29
+**Version**: 1.4.0
 **Documentation**: https://github.com/vicentereig/whatsapp-cli/blob/main/README.md

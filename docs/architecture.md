@@ -1,274 +1,44 @@
-# WhatsApp CLI Architecture
+# WhatsApp CLI architecture
 
-## Overview
+[whatsapp](../cmd/whatsapp/main.go) and [whatsapp-cli](../main.go) share [internal/cli](../internal/cli/run.go). Go’s `flag` package parses options after each subcommand. The CLI extracts `--store` first and resolves it relative to the current directory. The default is `./store`. Only `auth` can create a missing store directory. Help and version bypass storage.
 
-WhatsApp CLI is a standalone Go program built on `whatsmeow` for WhatsApp access from the command line. Codex, Claude Code, and other automation tools can use it.
+## Opening a store
 
-## Architecture
+[App](../internal/commands/commands.go) coordinates the [client and store interfaces](../internal/commands/interfaces.go). Tests inject dependencies through `NewAppWithDeps`.
 
-```
-┌─────────────────────┐
-│   CLI Tool (Go)     │
-│                     │
-│  • whatsmeow lib    │ ← Direct WhatsApp Web API connection
-│  • SQLite storage   │ ← Local message/session storage
-│  • Cobra CLI        │ ← Command parsing (optional)
-└─────────────────────┘
-```
+- `NewArchiveApp` opens `messages.db` first. Message listing, message search, event listing and poll listing use this path without starting a WhatsApp client. An optional read-only connection to `whatsapp.db` lets chat filters match linked identifiers (`@lid`) and phone JIDs in either direction. Without a mapping the filter uses the supplied JID.
+- `NewApp` then initializes `whatsmeow` for the other commands. The library manages the linked device session and its own `whatsmeow_version` in `whatsapp.db`. Authentication pairs the device via QR code. Sync uses the saved session to connect to WhatsApp.
 
-## Key Advantages
+## Archive migrations
 
-- **Single binary**: no Python or Node.js dependency. Compile and run it.
-- **Direct access**: no HTTP middleware. The CLI queries WhatsApp directly.
-- **Reuse code**: you can adapt most of the logic from the `whatsapp-mcp` bridge.
-- **JSON output**: Codex and Claude Code can parse it directly.
-- **Same authentication**: a QR code on first run, then a persistent session.
+[NewMessageStore](../internal/store/store.go) checks the schema on every open, including local queries. SQLite’s `PRAGMA user_version` records the last committed [migration](../internal/store/migrations.go) independently of the CLI release.
 
-## Project Structure
+| Version | Meaning |
+| --- | --- |
+| 0 | New or unversioned archive |
+| 1 | Create or validate the legacy `chats` and `messages` tables and adopt supported media columns |
+| 2 | Add `message_details`, start and chat indexes, and `pending_edits` |
+| 3 | Add `response_state` and `pending_responses` |
 
-```
-whatsapp-cli/
-├── main.go           # CLI entry point
-├── cmd/              # Command implementations
-│   ├── auth.go      # QR code authentication
-│   ├── messages.go  # Read/search messages
-│   ├── send.go      # Send messages/files
-│   ├── contacts.go  # Search contacts
-│   └── media.go     # Download media
-├── store/           # SQLite databases
-│   ├── whatsapp.db  # Session data (whatsmeow storage)
-│   └── messages.db  # Message history
-├── docs/            # Documentation
-└── go.mod
-```
+Append new migrations in order. Keep earlier definitions immutable. Current archives undergo schema checks without a migration transaction. Unsupported versions and unexpected schema objects fail before session initialization.
 
-## Core Commands
+For pending upgrades, `BEGIN IMMEDIATE` reserves the writer. The opener rereads the version under the lock in case another process finished first. It applies and validates each step and sets the version inside one transaction. Failure rolls back the transaction. Only a successful upgrade prints a notice to stderr.
 
-### Authentication
-```bash
-whatsapp-cli auth               # Show QR code, establish session
-whatsapp-cli auth status        # Check authentication status
-```
+The CLI retains legacy messages and local media paths. Migration cannot infer structured details from an empty row. A later sync can enrich that row if WhatsApp supplies the original. The CLI does not request missing history or archive raw protocol messages. See [upgrade and recovery](../README.md#upgrade-an-existing-store).
 
-### Read Messages
-```bash
-whatsapp-cli messages list --chat JID --limit 20
-whatsapp-cli messages search --query "meeting" --after 2025-01-01
-whatsapp-cli messages get --id MESSAGE_ID --chat JID
-whatsapp-cli messages context --id MESSAGE_ID --before 5 --after 5
-```
+## From WhatsApp to search results
 
-### Send
-```bash
-whatsapp-cli send text --to PHONE_OR_JID --message "Hello"
-whatsapp-cli send file --to PHONE_OR_JID --file /path/to/file.jpg
-whatsapp-cli send audio --to PHONE_OR_JID --file /path/to/voice.ogg
-```
+1. `App.Sync` handles both live messages and history batches. The client parses historical messages into the same event type and [decodes](../internal/client/decode.go) shared `MessageDetails`. History can also supply [responses](../internal/client/responses.go) separately from a message body.
+2. [IngestMessage](../internal/store/ingest.go) matches the message ID and chat JID, retaining an existing key when a phone and linked identifier resolve to the same chat. A transaction merges [revisions](../internal/store/revisions.go), preserving the original sender and sent time. Pending tables hold updates that arrive before their parent. A replay cannot undo a newer cancellation.
+3. The same transaction saves normalized fields, response state and the searchable `messages.content`. Responses update the parent without adding a chat message for each voter. Only committed changes count toward `messages_count`. Archive write failures stop sync. Eligible attachments enter a background queue after commit and successful downloads go under `media/`.
+4. Message search uses SQLite `LIKE` on `content`. It returns the existing message shape. [Structured queries](../internal/store/discovery.go) join details and response summaries. Events sort by start in microseconds, with unknown starts last unless a bound excludes them. Polls sort by original sent time, newest first. Message ID and chat JID break ties. Scheduled times render with the local offset for each instant.
 
-### Contacts & Chats
-```bash
-whatsapp-cli contacts search --query "John"
-whatsapp-cli chats list --limit 10
-whatsapp-cli chats get --jid CHAT_JID
-```
+## Response coverage
 
-### Media
-```bash
-whatsapp-cli media download --message-id ID --chat-jid JID
-```
+[Response state](../internal/store/responses.go) tracks the latest update per respondent, including withdrawals. Only aggregates reach the lists. `responses.total` counts active respondents. Poll counts follow option order, so one person can contribute to multiple choices. The pinned client can decode supported votes but needs readable history for encrypted live RSVPs.
 
-## Output Format
+`observed` describes locally readable responses. `partial` signals gaps and `unavailable` means no usable updates. Unknown counts are `null`. See the [JSON reference](../README.md#read-response-counts).
 
-All commands print output as JSON:
+## Offline verification
 
-```json
-{
-  "success": true,
-  "data": [...],
-  "error": null
-}
-```
-
-Example message output:
-```json
-{
-  "success": true,
-  "data": [
-    {
-      "id": "msg123",
-      "chat_jid": "1234567890@s.whatsapp.net",
-      "chat_name": "John Doe",
-      "sender": "1234567890",
-      "content": "Hello there!",
-      "timestamp": "2025-10-26T10:30:00Z",
-      "is_from_me": false,
-      "media_type": null
-    }
-  ],
-  "error": null
-}
-```
-
-## Authentication Flow
-
-### First-Time Login (No Session Exists)
-
-Based on existing `whatsapp-mcp` code (`main.go:860-887`):
-
-```go
-if client.Store.ID == nil {
-    // No ID stored, need to pair with phone
-    qrChan, _ := client.GetQRChannel(context.Background())
-    err = client.Connect()
-
-    // Print QR code for pairing with phone
-    for evt := range qrChan {
-        if evt.Event == "code" {
-            fmt.Println("\nScan this QR code with your WhatsApp app:")
-            qrterminal.GenerateHalfBlock(evt.Code, qrterminal.L, os.Stdout)
-        } else if evt.Event == "success" {
-            // Connected! Session now saved to SQLite
-            break
-        }
-    }
-}
-```
-
-**What happens:**
-1. The CLI detects that no session exists in `store/whatsapp.db`.
-2. It generates a QR code and shows it in the terminal.
-3. The user scans it with the WhatsApp mobile app (Settings → Linked Devices → Link a Device).
-4. WhatsApp sends session credentials through the QR code flow.
-5. `whatsmeow` saves the session data to SQLite automatically.
-6. Done. The session lasts about 20 days.
-
-### Subsequent Logins (Session Exists)
-
-```go
-else {
-    // Already logged in, just connect
-    err = client.Connect()
-    if err != nil {
-        logger.Errorf("Failed to connect: %v", err)
-        return
-    }
-}
-```
-
-**What happens:**
-1. The CLI reads the session from `store/whatsapp.db`.
-2. It reconnects to WhatsApp servers automatically.
-3. It does not need a QR code.
-4. It works until the session expires, about 20 days later.
-
-### Authentication Strategy
-
-**Hybrid approach (recommended):**
-- If a session exists, CLI commands connect automatically.
-- If no session exists, the CLI shows the QR code inline and waits.
-- An optional `--non-interactive` flag supports scripts. It fails if the user is not authenticated.
-
-**Example flow:**
-```bash
-# First time
-$ whatsapp-cli contacts search "John"
-⚠ Not authenticated. Scan QR code:
-[QR CODE APPEARS]
-✓ Authenticated successfully!
-[Shows results]
-
-# Next time
-$ whatsapp-cli contacts search "John"
-[Shows results immediately]
-```
-
-## Session Storage
-
-**The session lives in SQLite** (`store/whatsapp.db`) and holds:
-- Device ID
-- Encryption keys
-- Registration info
-- Contact data
-
-**Message history** is stored in `store/messages.db`:
-- Chats table (JID, name, last message time)
-- Messages table (ID, content, sender, timestamp, media metadata)
-- Media files stored on-demand in `store/{chat_jid}/`
-
-**Location options:**
-1. Current directory: `./store/` (default)
-2. Home directory: `~/.whatsapp-cli/`
-3. Custom path: `--db-path /path/to/store/`
-
-## Implementation Steps
-
-### 1. Create new Go module
-```bash
-cd whatsapp-cli
-go mod init github.com/vicentereig/whatsapp-cli
-go get go.mau.fi/whatsmeow
-go get github.com/mdp/qrterminal
-go get github.com/mattn/go-sqlite3
-```
-
-### 2. Copy auth + storage logic
-- Reuse authentication code from `whatsapp-mcp/whatsapp-bridge/main.go` (lines 789-923)
-- Reuse message store logic (lines 44-173)
-- Reuse message handling (lines 411-471)
-
-### 3. Implement CLI commands
-- Create command structure (using Cobra or manual flag parsing)
-- Implement JSON output formatters
-- Add context-aware message retrieval
-- Support all operations: read, send, search, download
-
-### 4. Build as a single binary
-```bash
-go build -o whatsapp-cli
-```
-
-### 5. Optional: Cross-platform builds
-```bash
-GOOS=linux GOARCH=amd64 go build -o whatsapp-cli-linux
-GOOS=darwin GOARCH=arm64 go build -o whatsapp-cli-mac
-GOOS=windows GOARCH=amd64 go build -o whatsapp-cli.exe
-```
-
-## Data Access Patterns
-
-### Read Operations (Direct SQLite)
-- List messages: Query the `messages` table with filters.
-- Search contacts: Query the `chats` table.
-- Get chat metadata: Join the `chats` and `messages` tables.
-
-### Write Operations (Via whatsmeow)
-- Send a message: Use `client.SendMessage()`.
-- Upload media: Use `client.Upload()`, then send it.
-- Download media: Use `client.Download()`.
-
-### Event Handling
-- Real-time message sync: Event handlers process incoming messages.
-- History sync: Handle `HistorySync` events for backfill.
-- Connection status: Monitor connect and disconnect events.
-
-## Comparison with Existing MCP Server
-
-| Aspect | MCP Server | CLI Tool |
-|--------|------------|----------|
-| Architecture | Go bridge + Python MCP | Single Go binary |
-| Dependencies | Go, Python, UV, Node (Claude) | Go only |
-| Access Method | MCP protocol via stdio | Direct CLI invocation |
-| Output Format | MCP tool results | JSON stdout |
-| Authentication | QR code on bridge start | QR code on first command |
-| Session Storage | SQLite (shared) | SQLite (same format) |
-| Use Case | Claude Desktop integration | Codex, scripts, automation |
-
-## Future Enhancements
-
-- **Daemon mode**: Optional persistent connection for faster commands
-- **Webhook support**: HTTP callbacks for incoming messages
-- **Export**: Export chats to JSON, CSV, or HTML
-- **Group management**: Create groups, manage participants
-- **Status updates**: Post and view WhatsApp status
-- **Typing indicators**: Send typing status
-- **Read receipts**: Mark messages as read or unread
+Run `go test -count=1 ./...`. The [installed command tests](../main_test.go) exercise both entry points. [Discovery tests](../discovery_test.go) cover aliases, time windows across daylight saving changes and the JSON contract. [Archive integration tests](../ride_archive_test.go) feed synthetic live and history messages through sync against fresh and legacy SQLite stores. [Migration tests](../internal/store/migrations_test.go) cover invalid schemas, concurrency and rollback.

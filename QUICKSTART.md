@@ -1,5 +1,7 @@
 # Quick Start Guide
 
+**Already using the CLI?** [Back up and upgrade your store](README.md#upgrade-an-existing-store) before opening it with v1.4.0. Even a search can migrate the archive.
+
 ## 1. Build
 
 Building from source requires Go 1.26 or later and a C compiler for SQLite.
@@ -44,7 +46,21 @@ Search matches substrings in local message content. SQLite treats `%` as zero or
 
 Press Ctrl+C in the first terminal when you want to stop receiving messages.
 
-## 4. Try other commands
+## 4. Find an invitation or poll
+
+Replace “East Gate” with a venue, event title or poll choice from your chats. These commands work offline and never send a vote or RSVP.
+
+```bash
+./whatsapp messages search --query "East Gate"
+./whatsapp events list
+./whatsapp polls list
+```
+
+Match the search result’s `chat_jid` and `id` in the lists. Add `--chat JID` to narrow the results. Events appear earliest first by `event.start`. The message `timestamp` records when the invitation was sent. Check for `event.canceled: true`. Polls appear newest first.
+
+Check [response coverage](README.md#read-response-counts) before relying on counts. A `null` total means unknown. Encrypted live RSVPs require readable history. A successful empty event or poll page returns `[]`. Try page zero with no filters. Older blank rows need the original details from WhatsApp before they can appear here.
+
+## 5. Try other commands
 
 ### List your chats
 ```bash
@@ -71,9 +87,9 @@ Press Ctrl+C in the first terminal when you want to stop receiving messages.
 ./whatsapp send --to 1234567890@g.us --message "Hello group!"
 ```
 
-## 5. Use with Scripts
+## 6. Use with Scripts
 
-All output is JSON:
+Use `jq` to read command results. Confirm the recipient before sending.
 
 ```bash
 # Extract JID from search
@@ -83,7 +99,7 @@ JID=$(./whatsapp contacts search --query "Alice" | jq -r '.data[0].jid')
 ./whatsapp send --to "$JID" --message "Hi Alice!"
 ```
 
-## 6. Use with AI/Codex
+## 7. Use with AI/Codex
 
 ```javascript
 const { execSync } = require('child_process');
@@ -111,7 +127,7 @@ The default store is `./store/` in your current directory. Keep it private.
 - **Authentication lasts about 20 days.** You do not need to scan the QR code each time.
 - **Phone numbers**: For an individual contact, you can use the number alone, for example `1234567890`.
 - **Groups**: You must use the full JID, for example `123456789@g.us`. Get the JID from the chat list.
-- **JSON parsing**: Every command returns JSON. Use `jq`, or parse the output in your own code.
+- **JSON parsing**: Check `success` before using `data`. Use `jq`, or parse the output in your own code.
 
 ## Next Steps
 
