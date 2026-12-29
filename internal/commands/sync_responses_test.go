@@ -18,6 +18,7 @@ import (
 	"go.mau.fi/whatsmeow/proto/waWeb"
 	waTypes "go.mau.fi/whatsmeow/types"
 	"go.mau.fi/whatsmeow/types/events"
+	"google.golang.org/protobuf/proto"
 )
 
 func TestWA6SyncResponses(t *testing.T) {
@@ -88,6 +89,13 @@ func TestWA6SyncResponses(t *testing.T) {
 			return vote("Hills"), nil
 		}
 	}, StartSyncFunc: func(_ context.Context, deliver func(any)) error {
+		// A mismatched parent with a body must obey the same group boundary
+		// as metadata-only history, even when both groups use the same ID.
+		foreign := proto.CloneOf(history.Data)
+		parent := foreign.Conversations[0].Messages[0].Message
+		parent.Key.RemoteJID = new("901@g.us")
+		parent.PollUpdates[0].PollUpdateMessageKey.Participant = new("878787@s.whatsapp.net")
+		deliver(&events.HistorySync{Data: foreign})
 		deliver(history)
 		check("poll", `{"availability":"observed","total":1,"option_counts":[1,0]}`)
 		deliver(live("missing", 20))

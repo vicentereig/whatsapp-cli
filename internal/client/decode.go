@@ -29,6 +29,11 @@ func (w *WAClient) ParseWebMessage(chat string, web *waWeb.WebMessageInfo) (*eve
 		web.GetKey().GetID() == "" || web.GetMessage() == nil || web.GetMessageTimestamp() == 0 {
 		return nil, ErrMalformedMessage
 	}
+	// whatsmeow trusts the supplied conversation over the message key.
+	// An explicit conflicting key cannot identify a parent in this chat.
+	if remote := web.GetKey().GetRemoteJID(); remote != "" && remote != chat {
+		return nil, ErrMalformedMessage
+	}
 	return w.client.ParseWebMessage(jid, web)
 }
 
