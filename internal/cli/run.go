@@ -42,13 +42,22 @@ Commands:
   auth                              Authenticate with WhatsApp (scan QR code)
   sync                              Sync messages continuously (run until Ctrl+C)
   messages list [--chat JID]        List messages
-  messages search --query TEXT      Search messages
+  messages search --query TEXT [--chat JID]  Search messages
+  events list [--chat JID] [--after TIME] [--before TIME]  List events by start
+  polls list [--chat JID]           List polls, newest first
   contacts search --query TEXT      Search contacts
   chats list                        List chats
   send --to RECIPIENT --message TEXT                     Send a text message
   send --to RECIPIENT --image PATH [--caption TEXT]      Send an image
   media download --message-id ID [--chat JID] [--output PATH]   Download media for a message
   version                           Print CLI version information
+
+Message, event and poll options:
+  --limit N      Results per page (default 20)
+  --page N       Zero-based page number (default 0)
+  Event starts use RFC 3339 times with an offset or Z. --after is inclusive
+  and --before is exclusive. Unknown starts appear last only without bounds.
+  Scheduled times use the local UTC offset. Canceled events remain visible.
 
 Global Options:
   --store DIR    Storage directory (default: ./store)
@@ -141,6 +150,12 @@ func Run(version string) {
 
 	command := args[0]
 
+	if len(args) == 3 && (command == "events" || command == "polls" || command == "messages") &&
+		(args[2] == "--help" || args[2] == "-h") {
+		fmt.Print(usage)
+		return
+	}
+
 	if command == "--help" || command == "-h" || command == "help" {
 		fmt.Print(usage)
 		return
@@ -150,6 +165,11 @@ func Run(version string) {
 		fmt.Printf(`{"success":true,"data":{"version":"%s"},"error":null}
 `, version)
 		return
+	}
+
+	if storeDir == "" {
+		fmt.Println(output.Error(fmt.Errorf("--store requires a directory")))
+		os.Exit(1)
 	}
 
 	// Create app
@@ -162,6 +182,14 @@ func Run(version string) {
 	if err := checkStorePresence(command, absStoreDir); err != nil {
 		fmt.Println(output.Error(err))
 		os.Exit(1)
+	}
+
+	switch command {
+	case "events", "polls", "messages":
+		if !printResult(runDiscovery(absStoreDir, args)) {
+			os.Exit(1)
+		}
+		return
 	}
 
 	app, err := commands.NewApp(absStoreDir, version)
@@ -184,29 +212,6 @@ func Run(version string) {
 	switch command {
 	case "auth":
 		result = app.Auth(ctx)
-
-	case "messages":
-		subcommand := requireSubcommand(args, "messages", []string{"list", "search"})
-		messagesCmd := flag.NewFlagSet("messages", flag.ExitOnError)
-		chatJID := messagesCmd.String("chat", "", "chat JID")
-		query := messagesCmd.String("query", "", "search query")
-		limit := messagesCmd.Int("limit", 20, "limit")
-		page := messagesCmd.Int("page", 0, "page")
-		// Parse from args[2:] to skip subcommand ("list"/"search") —
-		// Go's flag parser stops at the first non-flag argument.
-		if len(args) > 2 {
-			messagesCmd.Parse(args[2:])
-		}
-
-		switch subcommand {
-		case "search":
-			if *query == "" {
-				exitJSON("messages search requires --query")
-			}
-			result = app.ListMessages(nil, query, *limit, *page)
-		case "list":
-			result = app.ListMessages(optionalStr(*chatJID), nil, *limit, *page)
-		}
 
 	case "contacts":
 		requireSubcommand(args, "contacts", []string{"search"})
@@ -287,8 +292,11 @@ func runSync(app *commands.App) bool {
 	defer app.Close()
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	result := app.Sync(ctx)
+	return printResult(app.Sync(ctx))
+}
+
+func printResult(result string) bool {
 	fmt.Println(result)
-	var status output.Result
+	var status struct{ Success bool }
 	return json.Unmarshal([]byte(result), &status) == nil && status.Success
 }

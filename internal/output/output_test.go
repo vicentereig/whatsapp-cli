@@ -3,6 +3,7 @@ package output
 import (
 	"encoding/json"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 )
@@ -69,4 +70,12 @@ func TestResult_JSON(t *testing.T) {
 	got, err := json.Marshal(r)
 	assert.NoError(t, err)
 	assert.JSONEq(t, `{"success":true,"data":["a","b"],"error":null}`, string(got))
+}
+
+func TestWA7UnrepresentableTimeReturnsJSONError(t *testing.T) {
+	var r Result
+	assert.NoError(t, json.Unmarshal([]byte(Success(time.Date(10000, 1, 1, 0, 0, 0, 0, time.UTC))), &r))
+	assert.False(t, r.Success)
+	assert.NotNil(t, r.Error)
+	assert.Nil(t, r.Data)
 }

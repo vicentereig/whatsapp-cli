@@ -26,6 +26,7 @@ import (
 // The concrete implementation is store.MessageStore.
 // Defined here (at consumer) per Go best practice: "Accept interfaces, return concrete types"
 type MessageStore interface {
+	ListStructured(params store.ListStructuredParams) ([]store.StructuredMessage, error)
 	ListMessages(params store.ListMessagesParams) ([]store.Message, error)
 	SearchContacts(query string) ([]store.Contact, error)
 	ListChats(params store.ListChatsParams) ([]store.Chat, error)

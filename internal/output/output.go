@@ -14,7 +14,10 @@ func Success(data interface{}) string {
 		Data:    data,
 		Error:   nil,
 	}
-	b, _ := json.Marshal(r)
+	b, err := json.Marshal(r)
+	if err != nil {
+		return Error(err)
+	}
 	return string(b)
 }
 

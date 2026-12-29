@@ -14,6 +14,7 @@ import (
 
 // MockMessageStore implements MessageStore for testing.
 type MockMessageStore struct {
+	ListStructuredFunc        func(params store.ListStructuredParams) ([]store.StructuredMessage, error)
 	ListMessagesFunc          func(params store.ListMessagesParams) ([]store.Message, error)
 	SearchContactsFunc        func(query string) ([]store.Contact, error)
 	ListChatsFunc             func(params store.ListChatsParams) ([]store.Chat, error)
@@ -21,6 +22,13 @@ type MockMessageStore struct {
 	GetMessageForDownloadFunc func(id string, chatJID *string) (store.MessageDownloadInfo, error)
 	MarkMediaDownloadedFunc   func(id, chatJID, localPath string, downloadedAt time.Time) error
 	CloseFunc                 func() error
+}
+
+func (m *MockMessageStore) ListStructured(params store.ListStructuredParams) ([]store.StructuredMessage, error) {
+	if m.ListStructuredFunc != nil {
+		return m.ListStructuredFunc(params)
+	}
+	return []store.StructuredMessage{}, nil
 }
 
 func (m *MockMessageStore) ListMessages(params store.ListMessagesParams) ([]store.Message, error) {

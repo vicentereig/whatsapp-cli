@@ -32,32 +32,31 @@ type App struct {
 
 // NewApp creates a new App with production dependencies.
 func NewApp(storeDir, version string) (*App, error) {
-	dbPath := filepath.Join(storeDir, "messages.db")
-	st, err := store.NewMessageStore(dbPath)
+	app, err := NewArchiveApp(storeDir)
 	if err != nil {
 		return nil, err
 	}
-
-	cli, err := client.NewWAClient(storeDir)
+	app.client, err = client.NewWAClient(storeDir)
 	if err != nil {
-		st.Close()
+		app.store.Close()
 		return nil, err
 	}
-
-	// Attach LID resolver for transparent LID<->phone JID mapping
-	whatsmeowDBPath := filepath.Join(storeDir, "whatsapp.db")
-	if lidResolver, err := store.NewLIDResolver(whatsmeowDBPath); err == nil {
-		st.SetLIDResolver(lidResolver)
-	}
-
-	app := &App{
-		client:   cli,
-		store:    st,
-		version:  resolveVersion(version, gitDescribe),
-		storeDir: storeDir,
-	}
+	app.version = resolveVersion(version, gitDescribe)
 	app.mediaDownloader = app.downloadMediaWithClient
 	return app, nil
+}
+
+// NewArchiveApp opens the local archive without initializing a WhatsApp
+// client. The optional alias lookup uses a read-only session connection.
+func NewArchiveApp(storeDir string) (*App, error) {
+	st, err := store.NewMessageStore(filepath.Join(storeDir, "messages.db"))
+	if err != nil {
+		return nil, err
+	}
+	if resolver, err := store.NewLIDResolver(filepath.Join(storeDir, "whatsapp.db")); err == nil {
+		st.SetLIDResolver(resolver)
+	}
+	return &App{store: st, storeDir: storeDir}, nil
 }
 
 // NewAppWithDeps creates a new App with injected dependencies for testing.
@@ -113,6 +112,33 @@ func (a *App) ListMessages(chatJID *string, query *string, limit, page int) stri
 	}
 
 	return output.Success(messages)
+}
+
+// Keep the original sent time. Render scheduled times in the local zone
+// with each instant's own offset, including across daylight-saving changes.
+func (a *App) ListStructured(params store.ListStructuredParams) string {
+	rows, err := a.store.ListStructured(params)
+	if err != nil {
+		return output.Error(err)
+	}
+	local := func(t *time.Time) {
+		if t != nil {
+			*t = t.Local()
+		}
+	}
+	for _, row := range rows {
+		if row.Event != nil {
+			local(row.Event.Start)
+			local(row.Event.End)
+		}
+		if row.Poll != nil {
+			local(row.Poll.End)
+			for _, option := range row.Poll.Options {
+				local(option.DateTime)
+			}
+		}
+	}
+	return output.Success(rows)
 }
 
 func (a *App) SearchContacts(query string) string {
