@@ -668,7 +668,7 @@ func (a *App) Sync(ctx context.Context) string {
 	}
 	// Keep the event (including SourceWebMsg) in scope only during ingestion.
 	ingest := func(evt *events.Message, chatName string) {
-		d, err := client.DecodeMessage(ctx, evt, a.client.DecryptSecretEncryptedMessage)
+		d, err := client.DecodeMessage(ctx, evt, a.client.DecryptSecretEncryptedMessage, a.client.IsChatAlias)
 		if err != nil {
 			if errors.Is(err, client.ErrEditUnavailable) {
 				fmt.Fprintln(os.Stderr, "\nSkipping unavailable encrypted edit")
@@ -676,10 +676,10 @@ func (a *App) Sync(ctx context.Context) string {
 			return
 		}
 		if d == nil {
-			d = client.DecodeResponse(ctx, evt, a.client.DecryptPollVote)
+			d = client.DecodeResponse(ctx, evt, a.client.DecryptPollVote, a.client.IsChatAlias)
 		}
 		if d == nil || d.Responses == nil {
-			d = client.HistoryResponses(evt.Info.Chat.String(), evt.SourceWebMsg, d)
+			d = client.HistoryResponses(evt.Info.Chat.String(), evt.SourceWebMsg, d, a.client.IsChatAlias)
 		}
 		save(evt, chatName, d)
 	}
@@ -709,7 +709,7 @@ func (a *App) Sync(ctx context.Context) string {
 					}
 					web := item.GetMessage()
 					if web.GetMessage() == nil {
-						save(nil, chatName, client.HistoryResponses(conv.GetID(), web, nil))
+						save(nil, chatName, client.HistoryResponses(conv.GetID(), web, nil, a.client.IsChatAlias))
 						continue
 					}
 					msg, err := a.client.ParseWebMessage(conv.GetID(), web)

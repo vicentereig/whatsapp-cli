@@ -21,6 +21,24 @@ var (
 	ErrEditUnavailable  = errors.New("encrypted edit unavailable")
 )
 
+// ChatAlias checks the session's verified phone/LID mapping when a key
+// explicitly names a different chat from its enclosing message.
+type ChatAlias func(chat, remote string) bool
+
+func (alias ChatAlias) matches(chat, remote string) bool {
+	return remote == "" || remote == chat || (alias != nil && alias(chat, remote))
+}
+
+func (w *WAClient) IsChatAlias(chat, remote string) bool {
+	jid, err := waTypes.ParseJID(chat)
+	device := w.client.Store
+	if err != nil || device == nil || device.LIDs == nil {
+		return false
+	}
+	alias, err := device.GetAltJID(context.Background(), jid)
+	return err == nil && !alias.IsEmpty() && remote == alias.String()
+}
+
 // ParseWebMessage lets whatsmeow resolve the sender, including self and
 // group participants, and keeps SourceWebMsg for response processing.
 func (w *WAClient) ParseWebMessage(chat string, web *waWeb.WebMessageInfo) (*events.Message, error) {
@@ -31,15 +49,8 @@ func (w *WAClient) ParseWebMessage(chat string, web *waWeb.WebMessageInfo) (*eve
 	}
 	// whatsmeow trusts the supplied conversation over the message key.
 	// A direct chat can also be keyed by its mapped phone or LID.
-	if remote := web.GetKey().GetRemoteJID(); remote != "" && remote != chat {
-		device := w.client.Store
-		if device == nil || device.LIDs == nil {
-			return nil, ErrMalformedMessage
-		}
-		alias, err := device.GetAltJID(context.Background(), jid)
-		if err != nil || alias.IsEmpty() || remote != alias.String() {
-			return nil, ErrMalformedMessage
-		}
+	if !ChatAlias(w.IsChatAlias).matches(chat, web.GetKey().GetRemoteJID()) {
+		return nil, ErrMalformedMessage
 	}
 	return w.client.ParseWebMessage(jid, web)
 }
@@ -57,7 +68,7 @@ type DecryptEdit func(context.Context, *events.Message) (*waE2E.Message, error)
 
 // DecodeMessage returns nil, nil for unsupported payloads (including votes
 // and RSVPs). Never let those overwrite an existing message with blank text.
-func DecodeMessage(ctx context.Context, evt *events.Message, decrypt DecryptEdit) (*types.MessageDetails, error) {
+func DecodeMessage(ctx context.Context, evt *events.Message, decrypt DecryptEdit, alias ChatAlias) (*types.MessageDetails, error) {
 	if evt == nil || evt.Info.Chat.IsEmpty() || evt.Info.Chat.User == "" || evt.Info.Sender.IsEmpty() || evt.Info.Sender.User == "" ||
 		evt.Info.ID == "" || evt.Info.Timestamp.Unix() <= 0 {
 		return nil, ErrMalformedMessage
@@ -105,7 +116,7 @@ func DecodeMessage(ctx context.Context, evt *events.Message, decrypt DecryptEdit
 			continue
 		}
 		if edit := msg.GetProtocolMessage(); edit.GetType() == waE2E.ProtocolMessage_MESSAGE_EDIT {
-			if !targetEdit(d, edit.GetKey()) {
+			if !alias.targetEdit(d, edit.GetKey()) {
 				return nil, ErrMalformedMessage
 			}
 			if edit.GetTimestampMS() > 0 {
@@ -121,7 +132,7 @@ func DecodeMessage(ctx context.Context, evt *events.Message, decrypt DecryptEdit
 			default:
 				return nil, nil
 			}
-			if encryptedType != 0 || !targetEdit(d, enc.GetTargetMessageKey()) {
+			if encryptedType != 0 || !alias.targetEdit(d, enc.GetTargetMessageKey()) {
 				return nil, ErrMalformedMessage
 			}
 			encryptedType = enc.GetSecretEncType()
@@ -139,11 +150,11 @@ func DecodeMessage(ctx context.Context, evt *events.Message, decrypt DecryptEdit
 		}
 		if wrappedEdit && !d.IsEdit && msg.PollAddOptionMessage == nil {
 			// A bare edit without a target must not become a new invitation.
-			if !targetEdit(d, evt.SourceWebMsg.GetTargetMessageID()) {
+			if !alias.targetEdit(d, evt.SourceWebMsg.GetTargetMessageID()) {
 				return nil, ErrMalformedMessage
 			}
 		}
-		body, err := decodeBody(d, msg)
+		body, err := alias.decodeBody(d, msg)
 		if err != nil || body == nil {
 			return nil, err
 		}
@@ -157,11 +168,11 @@ func DecodeMessage(ctx context.Context, evt *events.Message, decrypt DecryptEdit
 	return nil, ErrMalformedMessage
 }
 
-func targetEdit(d *types.MessageDetails, key *waCommon.MessageKey) bool {
+func (alias ChatAlias) targetEdit(d *types.MessageDetails, key *waCommon.MessageKey) bool {
 	if key.GetID() == "" || (d.IsEdit && d.ID != key.GetID()) {
 		return false
 	}
-	if remote := key.GetRemoteJID(); remote != "" && remote != d.ChatJID {
+	if !alias.matches(d.ChatJID, key.GetRemoteJID()) {
 		return false
 	}
 	d.ID, d.IsEdit = key.GetID(), true
@@ -171,7 +182,7 @@ func targetEdit(d *types.MessageDetails, key *waCommon.MessageKey) bool {
 	return true
 }
 
-func decodeBody(d *types.MessageDetails, msg *waE2E.Message) (*types.MessageDetails, error) {
+func (alias ChatAlias) decodeBody(d *types.MessageDetails, msg *waE2E.Message) (*types.MessageDetails, error) {
 	switch {
 	case msg.EventMessage != nil:
 		e := msg.EventMessage
@@ -204,7 +215,7 @@ func decodeBody(d *types.MessageDetails, msg *waE2E.Message) (*types.MessageDeta
 		add := msg.PollAddOptionMessage
 		// Encrypted additions can carry the target on the outer envelope.
 		if add.PollCreationMessageKey != nil || !d.IsEdit {
-			if !targetEdit(d, add.PollCreationMessageKey) {
+			if !alias.targetEdit(d, add.PollCreationMessageKey) {
 				return nil, ErrMalformedMessage
 			}
 		}

@@ -36,7 +36,7 @@ func setVote(u *types.ResponseUpdate, vote *waE2E.PollVoteMessage, metadata *waE
 
 // DecodeResponse handles standalone updates after DecodeMessage validated
 // the envelope. Neither the responder nor the ciphertext is a chat message.
-func DecodeResponse(ctx context.Context, evt *events.Message, decrypt DecryptVote) *types.MessageDetails {
+func DecodeResponse(ctx context.Context, evt *events.Message, decrypt DecryptVote, alias ChatAlias) *types.MessageDetails {
 	msg := evt.Message
 	if msg == nil {
 		msg = (&events.Message{RawMessage: evt.RawMessage}).UnwrapRaw().Message
@@ -53,7 +53,7 @@ func DecodeResponse(ctx context.Context, evt *events.Message, decrypt DecryptVot
 		return nil
 	}
 	chat := evt.Info.Chat.String()
-	if target.GetID() == "" || (target.GetRemoteJID() != "" && target.GetRemoteJID() != chat) {
+	if target.GetID() == "" || !alias.matches(chat, target.GetRemoteJID()) {
 		return nil
 	}
 	u := types.ResponseUpdate{Actor: evt.Info.Sender.ToNonAD().String(), SourceID: evt.Info.ID, TimeMS: evt.Info.Timestamp.UnixMilli()}
@@ -82,8 +82,8 @@ func DecodeResponse(ctx context.Context, evt *events.Message, decrypt DecryptVot
 		Responses: &types.ResponseBatch{Kind: kind, Only: true, Updates: []types.ResponseUpdate{u}}}
 }
 
-func historyActor(chat waTypes.JID, key *waCommon.MessageKey) string {
-	if key == nil || (key.GetRemoteJID() != "" && key.GetRemoteJID() != chat.String()) {
+func (alias ChatAlias) historyActor(chat waTypes.JID, key *waCommon.MessageKey) string {
+	if key == nil || !alias.matches(chat.String(), key.GetRemoteJID()) {
 		return ""
 	}
 	if key.GetFromMe() {
@@ -101,7 +101,7 @@ func historyActor(chat waTypes.JID, key *waCommon.MessageKey) string {
 
 // HistoryResponses can enrich a decoded creation/edit in the same transaction,
 // or apply metadata to an earlier parent when history omits its body.
-func HistoryResponses(chatID string, web *waWeb.WebMessageInfo, d *types.MessageDetails) *types.MessageDetails {
+func HistoryResponses(chatID string, web *waWeb.WebMessageInfo, d *types.MessageDetails, alias ChatAlias) *types.MessageDetails {
 	invite := web.GetEventInviteAdditionalMetadata()
 	event := len(web.GetEventResponses()) > 0 || web.GetEventAdditionalMetadata().GetIsStale() || (invite != nil && invite.SelfRsvpStatus != nil)
 	poll := len(web.GetPollUpdates()) > 0 || web.GetPollAdditionalMetadata().GetPollInvalidated()
@@ -115,7 +115,7 @@ func HistoryResponses(chatID string, web *waWeb.WebMessageInfo, d *types.Message
 	batch := &types.ResponseBatch{}
 	if d == nil {
 		key := web.GetKey()
-		if event == poll || key.GetID() == "" || web.GetMessageTimestamp() == 0 || (key.GetRemoteJID() != "" && key.GetRemoteJID() != chatID) {
+		if event == poll || key.GetID() == "" || web.GetMessageTimestamp() == 0 || !alias.matches(chatID, key.GetRemoteJID()) {
 			return nil
 		}
 		d = &types.MessageDetails{ID: key.GetID(), ChatJID: chatID, Timestamp: time.Unix(int64(web.GetMessageTimestamp()), 0).UTC()}
@@ -129,7 +129,7 @@ func HistoryResponses(chatID string, web *waWeb.WebMessageInfo, d *types.Message
 		batch.Kind = "poll"
 		for _, v := range web.GetPollUpdates() {
 			key := v.GetPollUpdateMessageKey()
-			u := types.ResponseUpdate{Actor: historyActor(chat, key), SourceID: key.GetID(), TimeMS: v.GetSenderTimestampMS()}
+			u := types.ResponseUpdate{Actor: alias.historyActor(chat, key), SourceID: key.GetID(), TimeMS: v.GetSenderTimestampMS()}
 			if u.TimeMS <= 0 {
 				u.TimeMS = v.GetServerTimestampMS()
 			}
@@ -141,7 +141,7 @@ func HistoryResponses(chatID string, web *waWeb.WebMessageInfo, d *types.Message
 		for _, v := range web.GetEventResponses() {
 			key := v.GetEventResponseMessageKey()
 			msg := v.GetEventResponseMessage()
-			u := types.ResponseUpdate{Actor: historyActor(chat, key), SourceID: key.GetID(), TimeMS: msg.GetTimestampMS()}
+			u := types.ResponseUpdate{Actor: alias.historyActor(chat, key), SourceID: key.GetID(), TimeMS: msg.GetTimestampMS()}
 			if u.TimeMS <= 0 {
 				u.TimeMS = v.GetTimestampMS()
 			}

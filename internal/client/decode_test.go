@@ -3,10 +3,12 @@ package client
 import (
 	"context"
 	"encoding/json"
+	"path/filepath"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/require"
+	"github.com/vicentereig/whatsapp-cli/internal/store"
 	"github.com/vicentereig/whatsapp-cli/internal/types"
 	"go.mau.fi/whatsmeow"
 	"go.mau.fi/whatsmeow/proto/waCommon"
@@ -55,10 +57,10 @@ func decodeBoth(t *testing.T, body *waE2E.Message, decrypt DecryptEdit) *types.M
 	history, err := offlineParser().ParseWebMessage("900@g.us", &received)
 	require.NoError(t, err)
 	require.Same(t, &received, history.SourceWebMsg)
-	want, err := DecodeMessage(t.Context(), live, decrypt)
+	want, err := DecodeMessage(t.Context(), live, decrypt, nil)
 	require.NoError(t, err)
 	require.NotNil(t, want)
-	got, err := DecodeMessage(t.Context(), history, decrypt)
+	got, err := DecodeMessage(t.Context(), history, decrypt, nil)
 	require.NoError(t, err)
 	require.Equal(t, want, got)
 	require.Equal(t, "202", got.Sender)
@@ -179,7 +181,7 @@ func TestWA4EncryptedEditsAndOptionParity(t *testing.T) {
 			}
 			for _, iv := range [][]byte{enc.EncIV, {1}} {
 				enc.EncIV = iv
-				d, err := DecodeMessage(t.Context(), liveFixture(body), offlineParser().DecryptSecretEncryptedMessage)
+				d, err := DecodeMessage(t.Context(), liveFixture(body), offlineParser().DecryptSecretEncryptedMessage, nil)
 				require.ErrorIs(t, err, ErrEditUnavailable)
 				require.Nil(t, d)
 			}
@@ -237,7 +239,7 @@ func TestWA4HistorySenderAndTimestamp(t *testing.T) {
 	for _, chat := range []string{"900@g.us", "303@s.whatsapp.net"} {
 		evt, err := parser.ParseWebMessage(chat, web)
 		require.NoError(t, err)
-		d, err := DecodeMessage(t.Context(), evt, nil)
+		d, err := DecodeMessage(t.Context(), evt, nil, nil)
 		require.NoError(t, err)
 		require.True(t, d.IsFromMe)
 		require.Equal(t, "101", d.Sender)
@@ -263,7 +265,7 @@ func TestWA4RejectMalformedAndSkipUnsupported(t *testing.T) {
 		liveFixture(&waE2E.Message{PollCreationMessageV4: &waE2E.FutureProofMessage{}}),
 		liveFixture(&waE2E.Message{PollAddOptionMessage: &waE2E.PollAddOptionMessage{}}),
 	} {
-		d, err := DecodeMessage(t.Context(), evt, nil)
+		d, err := DecodeMessage(t.Context(), evt, nil, nil)
 		require.ErrorIs(t, err, ErrMalformedMessage)
 		require.Nil(t, d)
 	}
@@ -271,7 +273,7 @@ func TestWA4RejectMalformedAndSkipUnsupported(t *testing.T) {
 		{}, {ReactionMessage: &waE2E.ReactionMessage{}}, {PollUpdateMessage: &waE2E.PollUpdateMessage{}},
 		{EncEventResponseMessage: &waE2E.EncEventResponseMessage{}},
 	} {
-		d, err := DecodeMessage(t.Context(), liveFixture(msg), nil)
+		d, err := DecodeMessage(t.Context(), liveFixture(msg), nil, nil)
 		require.NoError(t, err)
 		require.Nil(t, d)
 	}
@@ -280,7 +282,7 @@ func TestWA4RejectMalformedAndSkipUnsupported(t *testing.T) {
 func TestWA4NewsletterPreservesOriginalTime(t *testing.T) {
 	evt := liveFixture(&waE2E.Message{Conversation: new("edited")})
 	evt.NewsletterMeta = &events.NewsletterMessageMeta{OriginalTS: time.Unix(1600000000, 0), EditTS: time.Unix(1700000000, 123000000)}
-	d, err := DecodeMessage(t.Context(), evt, nil)
+	d, err := DecodeMessage(t.Context(), evt, nil, nil)
 	require.NoError(t, err)
 	require.True(t, d.IsEdit)
 	require.Equal(t, evt.NewsletterMeta.OriginalTS.UTC(), d.Timestamp)
@@ -308,4 +310,68 @@ func TestWA8HistoryAcceptsMappedChatKey(t *testing.T) {
 		_, err = w.ParseWebMessage(pair[0].String(), web)
 		require.ErrorIs(t, err, ErrMalformedMessage)
 	}
+}
+
+func TestWA2MappedEditAndResponsesReachArchivedPoll(t *testing.T) {
+	dir := t.TempDir()
+	w, err := NewWAClient(dir)
+	require.NoError(t, err)
+	device := w.client.Store
+	container := device.Container.(*sqlstore.Container)
+	defer container.Close()
+	device.LIDs = container.LIDMap
+	lid := waTypes.NewJID("123", waTypes.HiddenUserServer)
+	phone := waTypes.NewJID("456", waTypes.DefaultUserServer)
+	require.NoError(t, device.LIDs.PutLIDMapping(t.Context(), lid, phone))
+	archive, err := store.NewMessageStore(filepath.Join(dir, "messages.db"))
+	require.NoError(t, err)
+	defer archive.Close()
+	ctx := t.Context()
+	chat := phone.String()
+	key := &waCommon.MessageKey{ID: new("poll"), RemoteJID: new(lid.String())}
+	base := liveFixture(&waE2E.Message{PollCreationMessage: &waE2E.PollCreationMessage{Name: new("Route"), Options: []*waE2E.PollCreationMessage_Option{{OptionName: new("River")}}}})
+	base.Info.Chat, base.Info.ID = phone, key.GetID()
+	write := func(d *types.MessageDetails) {
+		t.Helper()
+		require.NotNil(t, d)
+		_, err := archive.IngestMessage("", *d)
+		require.NoError(t, err)
+	}
+	d, err := DecodeMessage(ctx, base, nil, w.IsChatAlias)
+	require.NoError(t, err)
+	write(d)
+
+	edit := liveFixture(&waE2E.Message{ProtocolMessage: &waE2E.ProtocolMessage{Type: waE2E.ProtocolMessage_MESSAGE_EDIT.Enum(), Key: key, EditedMessage: &waE2E.Message{PollCreationMessage: &waE2E.PollCreationMessage{Name: new("Sunday route")}}}})
+	edit.Info.Chat = phone
+	d, err = DecodeMessage(ctx, edit, nil, w.IsChatAlias)
+	require.NoError(t, err)
+	write(d)
+
+	vote := &waE2E.PollVoteMessage{SelectedOptions: whatsmeow.HashPollOptions([]string{"River"})}
+	web := &waWeb.WebMessageInfo{Key: key, MessageTimestamp: new(uint64(100)), PollUpdates: []*waWeb.PollUpdate{{
+		PollUpdateMessageKey: &waCommon.MessageKey{ID: new("vote"), RemoteJID: new(lid.String())}, SenderTimestampMS: new(int64(100)), Vote: vote,
+	}}}
+	write(HistoryResponses(chat, web, nil, w.IsChatAlias))
+	check := func(total int) {
+		t.Helper()
+		rows, err := archive.ListStructured(store.ListStructuredParams{Kind: "poll", Limit: 10})
+		require.NoError(t, err)
+		require.Len(t, rows, 1)
+		require.Equal(t, new("Sunday route"), rows[0].Poll.Question)
+		require.Equal(t, "observed", rows[0].Responses.Availability)
+		require.Equal(t, &total, rows[0].Responses.Total)
+	}
+	check(1)
+	update := liveFixture(&waE2E.Message{PollUpdateMessage: &waE2E.PollUpdateMessage{PollCreationMessageKey: key}})
+	update.Info.Chat, update.Info.Sender = phone, phone
+	withdraw := func(context.Context, *events.Message) (*waE2E.PollVoteMessage, error) {
+		return &waE2E.PollVoteMessage{}, nil
+	}
+	write(DecodeResponse(ctx, update, withdraw, w.IsChatAlias))
+	check(0)
+	key.RemoteJID = new("789@lid")
+	require.Nil(t, HistoryResponses(chat, web, nil, w.IsChatAlias))
+	require.Nil(t, DecodeResponse(ctx, update, withdraw, w.IsChatAlias))
+	_, err = DecodeMessage(ctx, edit, nil, w.IsChatAlias)
+	require.ErrorIs(t, err, ErrMalformedMessage)
 }

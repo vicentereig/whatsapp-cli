@@ -47,6 +47,7 @@ type WAClient interface {
 	SendImageMessage(ctx context.Context, recipient, imagePath, caption string) (string, error)
 	ResolveChatName(ctx context.Context, jid string, evt interface{}) string
 	DownloadMediaToFile(ctx context.Context, req types.MediaDownloadRequest, targetPath string) (int64, error)
+	IsChatAlias(chat, remote string) bool
 	ParseWebMessage(chat string, web *waWeb.WebMessageInfo) (*events.Message, error)
 	DecryptPollVote(ctx context.Context, evt *events.Message) (*waE2E.PollVoteMessage, error)
 	DecryptSecretEncryptedMessage(ctx context.Context, evt *events.Message) (*waE2E.Message, error)

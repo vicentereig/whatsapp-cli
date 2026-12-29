@@ -28,7 +28,7 @@ func TestWA6OfflinePollVote(t *testing.T) {
 	evt.Info.ID = "vote"
 	evt.Info.Sender = *w.client.Store.ID
 	decode := func() string {
-		d := DecodeResponse(t.Context(), evt, w.DecryptPollVote)
+		d := DecodeResponse(t.Context(), evt, w.DecryptPollVote, nil)
 		require.NotNil(t, d)
 		require.Equal(t, base.Info.ID, d.ID)
 		u := d.Responses.Updates[0]
@@ -44,5 +44,5 @@ func TestWA6OfflinePollVote(t *testing.T) {
 	update.Vote.EncIV = []byte{1}
 	require.Equal(t, "unavailable_vote", decode())
 	update.PollCreationMessageKey.RemoteJID = new("different@g.us")
-	require.Nil(t, DecodeResponse(t.Context(), evt, w.DecryptPollVote))
+	require.Nil(t, DecodeResponse(t.Context(), evt, w.DecryptPollVote, nil))
 }

@@ -158,6 +158,8 @@ func (m *MockWAClient) StartSync(ctx context.Context, eventHandler func(interfac
 	return nil
 }
 
+func (m *MockWAClient) IsChatAlias(chat, remote string) bool { return false }
+
 func (m *MockWAClient) ParseWebMessage(chat string, web *waWeb.WebMessageInfo) (*events.Message, error) {
 	if m.ParseWebMessageFunc == nil {
 		return nil, errors.New("no mock history parser")

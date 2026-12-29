@@ -29,7 +29,7 @@ func TestDecodeMessageReturnsTextContentWithoutMedia(t *testing.T) {
 		},
 	}
 
-	details, err := DecodeMessage(t.Context(), msg, nil)
+	details, err := DecodeMessage(t.Context(), msg, nil, nil)
 	require.NoError(t, err)
 	require.NotNil(t, details)
 
@@ -72,7 +72,7 @@ func TestDecodeMessageExtractsImageMediaMetadata(t *testing.T) {
 		},
 	}
 
-	details, err := DecodeMessage(t.Context(), msg, nil)
+	details, err := DecodeMessage(t.Context(), msg, nil, nil)
 	require.NoError(t, err)
 	require.NotNil(t, details)
 	require.NotNil(t, details.Media)
