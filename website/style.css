@@ -13,7 +13,7 @@ h1, h2 { font: 700 1em/1.05 var(--display); }
 code, kbd, pre, button { font: 0.9em/1.5 var(--mono); }
 code, kbd { overflow-wrap: anywhere; }
 p { text-wrap: pretty; }
-p code, kbd { white-space: nowrap; }
+p code, kbd, td code span { white-space: nowrap; }
 a { color: inherit; text-underline-offset: .22em; }
 a:hover { color: var(--forest); text-decoration-color: var(--green); }
 button { color: inherit; border: 0; background: none; cursor: pointer; }
@@ -164,7 +164,7 @@ thead th { border-bottom: 1px solid; padding-bottom: .85rem; }
 tbody tr + tr { border-top: 1px solid var(--rule); }
 tbody th, td { padding: .9rem 0; vertical-align: baseline; }
 tbody th { color: var(--forest); padding-right: 1.25rem; white-space: nowrap; }
-td code { display: block; font-size: .82em; color: var(--muted); margin-top: .25em; }
+td > code { display: block; font-size: .82em; color: var(--muted); margin-top: .25em; }
 footer { border-top: 2px solid; padding: 2rem 0 3rem; }
 footer .links a:last-child { margin-left: auto; }
 
@@ -194,6 +194,7 @@ footer .links a:last-child { margin-left: auto; }
   .links { gap: .75rem 1rem; font-size: .9rem; }
   .command { font-size: .9rem; }
   .copy-btn { min-width: 4rem; }
+  .command code, td > code { text-wrap: balance; }
   .terminal__tabs { display: grid; }
   [role="tab"] { text-align: left; padding-left: 1rem; }
   [role="tab"][aria-selected="true"] { box-shadow: inset 3px 0 var(--lime); }
@@ -203,7 +204,8 @@ footer .links a:last-child { margin-left: auto; }
 }
 
 @media (max-width: 23rem) {
-  .install::before { display: none; }
-  .install code { font-size: .75rem; letter-spacing: -.03em; }
-  .install { gap: .3rem; padding-left: .5rem; }
+  [role="tabpanel"] { font-size: .79rem; padding-inline: .65em; }
+  .brew::before { display: none; }
+  .brew code { font-size: .75rem; letter-spacing: -.03em; }
+  .brew { gap: .3rem; padding-left: .5rem; }
 }

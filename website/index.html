@@ -4,26 +4,26 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>whatsapp-cli — An unofficial WhatsApp client</title>
-  <meta name="description" content="Send messages from your terminal. Sync your WhatsApp chats to SQLite, search them locally and pipe JSON into your scripts.">
+  <meta name="description" content="Sync WhatsApp chats to SQLite. Search messages, events and polls locally, send messages and pipe JSON into scripts.">
   <link rel="canonical" href="https://oss.vicente.services/whatsapp-cli/">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://oss.vicente.services/whatsapp-cli/">
   <meta property="og:title" content="whatsapp-cli — An unofficial WhatsApp client">
-  <meta property="og:description" content="Send messages from your terminal. Sync your WhatsApp chats to SQLite, search them locally and pipe JSON into your scripts.">
+  <meta property="og:description" content="Sync WhatsApp chats to SQLite. Search messages, events and polls locally, send messages and pipe JSON into scripts.">
   <meta property="og:image" content="https://oss.vicente.services/whatsapp-cli/social.png?v=manual-1">
   <meta property="og:image:width" content="1280">
   <meta property="og:image:height" content="640">
   <meta property="og:image:alt" content="whatsapp-cli by Vicente Reig. A green handset plugs into a keyboard beneath a terminal prompt.">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="whatsapp-cli — An unofficial WhatsApp client">
-  <meta name="twitter:description" content="Send messages from your terminal. Sync your WhatsApp chats to SQLite, search them locally and pipe JSON into your scripts.">
+  <meta name="twitter:description" content="Sync WhatsApp chats to SQLite. Search messages, events and polls locally, send messages and pipe JSON into scripts.">
   <meta name="twitter:image" content="https://oss.vicente.services/whatsapp-cli/social.png?v=manual-1">
   <meta name="twitter:image:alt" content="whatsapp-cli by Vicente Reig. A green handset plugs into a keyboard beneath a terminal prompt.">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%2300573b' d='M7 7h6L6 25H0z'/%3E%3Cpath fill='%2300a33f' d='M16 7h6l-7 18H9z'/%3E%3Cpath fill='%235ad551' d='M25 7h6l-7 18h-6z'/%3E%3C/svg%3E">
   <link rel="preload" href="fonts/space-grotesk-latin-700.woff2?v=manual-1" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="tokens.css?v=manual-1">
-  <link rel="stylesheet" href="style.css?v=manual-1">
-  <script src="demo.js?v=manual-1" defer></script>
+  <link rel="stylesheet" href="style.css?v=1.4.0">
+  <script src="demo.js?v=1.4.0" defer></script>
 </head>
 <body id="top">
   <a class="skip-link" href="#main">Skip to content</a>
@@ -37,12 +37,13 @@
       <div>
         <h1 id="product">whatsapp-cli</h1>
         <p class="subtitle">An unofficial WhatsApp client</p>
-        <p class="summary">Send messages from your terminal. Sync chats to SQLite, search them locally and pipe JSON into scripts.</p>
-        <div class="command install">
+        <p class="summary">Sync chats to SQLite. Search messages, events and polls locally, send messages and pipe JSON into scripts.</p>
+        <div class="command brew install">
           <code id="install-cmd">brew install vicentereig/tap/whatsapp-cli</code>
           <button class="copy-btn" data-copy-target="install-cmd" aria-label="Copy install command">Copy</button>
         </div>
         <div class="links">
+          <a href="#upgrade">Upgrade to v1.4.0 ↓</a>
           <a href="https://github.com/vicentereig/whatsapp-cli">GitHub ↗</a>
           <a href="https://github.com/vicentereig/whatsapp-cli#installation">Other install methods ↗</a>
         </div>
@@ -53,7 +54,7 @@
     <section class="chapter" id="start">
       <header>
         <h2>Quick start</h2>
-        <p>Run both commands from the same directory. The CLI saves your session and messages in <code>./store/</code>.</p>
+        <p>Run these commands from the same directory. Keep <code>./store/</code> private. It holds your linked device credentials and messages.</p>
       </header>
       <div class="steps">
         <div class="command">
@@ -65,32 +66,38 @@
           <code id="sync-cmd">whatsapp sync</code>
           <button class="copy-btn" data-copy-target="sync-cmd" aria-label="Copy sync command">Copy</button>
         </div>
-        <p>Leave sync running while you work in a second terminal. Press <kbd>Ctrl+C</kbd> to stop.</p>
+        <p>Leave sync running in this terminal. Press <kbd>Ctrl+C</kbd> to stop.</p>
+        <div class="command">
+          <code id="search-cmd">whatsapp messages search --query "East Gate"</code>
+          <button class="copy-btn" data-copy-target="search-cmd" aria-label="Copy search command">Copy</button>
+        </div>
+        <p>In a second terminal, replace “East Gate” with a venue or poll option from your chats. No matches? Search only covers messages saved locally. WhatsApp may send only part of your history.</p>
       </div>
     </section>
 
     <section class="chapter" id="demo">
       <header>
-        <h2>Terminal demo</h2>
-        <p>One terminal syncs your messages. A Python script in the other queries the local database.</p>
+        <h2>Events and polls</h2>
+        <p>When does the ride start? Find the invitation by venue, check if it was canceled and see how the group voted on the route.</p>
+        <p>Search and lists work offline. They never send a vote or RSVP. You see only the responses saved locally. If votes or RSVPs are unavailable, the count is unknown.</p>
       </header>
       <div>
         <div class="terminal" data-terminal>
           <div class="terminal__tabs" role="tablist" aria-label="Illustrative terminal sessions">
             <button role="tab" aria-selected="true" id="tab-sync" aria-controls="panel-sync" data-tab="sync">whatsapp sync</button>
-            <button role="tab" aria-selected="false" tabindex="-1" id="tab-agent" aria-controls="panel-agent" data-tab="agent">chat_backup_agent.py</button>
+            <button role="tab" aria-selected="false" tabindex="-1" id="tab-discovery" aria-controls="panel-discovery" data-tab="discovery">Events and polls</button>
           </div>
           <pre role="tabpanel" tabindex="0" id="panel-sync" aria-labelledby="tab-sync" data-panel="sync"><code></code></pre>
-          <pre role="tabpanel" tabindex="0" id="panel-agent" aria-labelledby="tab-agent" data-panel="agent" hidden><code></code></pre>
+          <pre role="tabpanel" tabindex="0" id="panel-discovery" aria-labelledby="tab-discovery" data-panel="discovery" hidden><code></code></pre>
         </div>
-        <p class="caption">Illustrative sessions with sample data. The companion script <code>chat_backup_agent.py</code> runs separately and isn’t bundled with the CLI.</p>
+        <p class="caption">Illustrative sessions with fictional data. Lines starting with <code>#</code> summarize results. The CLI returns JSON.</p>
       </div>
     </section>
 
     <section class="chapter" id="commands">
       <header>
         <h2>Commands</h2>
-        <p>Start each command with <code>whatsapp</code>. <code>whatsapp-cli</code> still works. Use <code>--store DIR</code> to choose a different storage directory.</p>
+        <p>Start each command with <code>whatsapp</code>. Homebrew and release archives also include <code>whatsapp-cli</code>. Use <code>--store DIR</code> to choose a different storage directory.</p>
         <a href="https://github.com/vicentereig/whatsapp-cli#complete-command-reference">Full reference ↗</a>
       </header>
       <table>
@@ -100,15 +107,33 @@
         <tbody>
           <tr><th scope="row"><code>auth</code></th><td>Link your phone via QR code.</td></tr>
           <tr><th scope="row"><code>sync</code></th><td>Sync messages until you press <kbd>Ctrl+C</kbd>.</td></tr>
-          <tr><th scope="row"><code>chats list</code></th><td>List chats by recent activity.<code>[--query TEXT] [--limit N] [--page N]</code></td></tr>
+          <tr><th scope="row"><code>chats list</code></th><td>List chats by recent activity.<code><span>[--query TEXT]</span> <span>[--limit N]</span> <span>[--page N]</span></code></td></tr>
           <tr><th scope="row"><code>messages list</code></th><td>Read messages, newest first.<code>[--chat JID] [--limit N] [--page N]</code></td></tr>
-          <tr><th scope="row"><code>messages search</code></th><td>Find messages containing text.<code>--query TEXT [--limit N] [--page N]</code></td></tr>
+          <tr><th scope="row"><code>messages search</code></th><td>Search saved messages, including event names, venues, poll questions and choices.<code>--query TEXT [--limit N] [--page N]</code></td></tr>
+          <tr><th scope="row"><code>events list</code></th><td><p>List events by scheduled start, earliest first. Canceled events are flagged. Filter by start time from <code>--after</code> (inclusive) to <code>--before</code> (exclusive). Use RFC 3339 times with offsets.</p><code>[--chat JID] [--limit N] [--page N]</code><code>[--after TIME] [--before TIME]</code></td></tr>
+          <tr><th scope="row"><code>polls list</code></th><td>List poll questions and choices, newest poll first.<code>[--chat JID] [--limit N] [--page N]</code></td></tr>
           <tr><th scope="row"><code>contacts search</code></th><td>Find contacts by name or number.<code>--query TEXT</code></td></tr>
-          <tr><th scope="row"><code>send</code></th><td>Send text or an image.<code>--to RECIPIENT --message TEXT</code><code>--to RECIPIENT --image PATH [--caption TEXT]</code></td></tr>
-          <tr><th scope="row"><code>media download</code></th><td>Save an attachment.<code>--message-id ID [--chat JID] [--output PATH]</code></td></tr>
+          <tr><th scope="row"><code>send</code></th><td>Send text or an image.<code><span>--to RECIPIENT</span> <span>--message TEXT</span></code><code><span>--to RECIPIENT</span> <span>--image PATH</span> <span>[--caption TEXT]</span></code></td></tr>
+          <tr><th scope="row"><code>media download</code></th><td>Save an attachment.<code><span>--message-id ID</span> <span>[--chat JID]</span> <span>[--output PATH]</span></code></td></tr>
           <tr><th scope="row"><code>version</code></th><td>Print the installed version.</td></tr>
         </tbody>
       </table>
+    </section>
+
+    <section class="chapter" id="upgrade">
+      <header>
+        <h2>Upgrade</h2>
+        <p>Stop older CLI processes, including sync, and make a private backup of your store directory before upgrading.</p>
+        <a href="https://github.com/vicentereig/whatsapp-cli/releases/tag/v1.4.0">v1.4.0 release notes ↗</a>
+      </header>
+      <div class="steps">
+        <div class="command brew">
+          <code id="upgrade-cmd">brew upgrade vicentereig/tap/whatsapp-cli</code>
+          <button class="copy-btn" data-copy-target="upgrade-cmd" aria-label="Copy Homebrew upgrade command">Copy</button>
+        </div>
+        <p>After upgrading with Homebrew, check <code>whatsapp version</code>. Restart <code>whatsapp sync</code> with the same store. The first command to open <code>messages.db</code>, even a search, upgrades it automatically.</p>
+        <p>Some older versions saved invitations and polls as blank messages. Upgrading preserves those rows. The missing details become searchable only if WhatsApp delivers the originals again.</p>
+      </div>
     </section>
   </main>
 

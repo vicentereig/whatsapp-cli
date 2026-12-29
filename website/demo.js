@@ -21,30 +21,25 @@
     "✓ Sync completed. Total messages synced: 1234",
   ];
 
-  /* Illustrative companion script over the local `messages` table — sample
-   * data, not a real chat backup, and not a whatsapp-cli subcommand. */
-  const AGENT_LINES = [
-    "$ python3 chat_backup_agent.py",
-    "» which group chat grew the most this year?",
-    "  SELECT chat_jid, COUNT(*) FROM messages",
-    "  WHERE strftime('%Y', timestamp) = '2026'",
-    "  GROUP BY chat_jid ORDER BY 2 DESC LIMIT 1;",
-    "  Book Club — 1,842 messages (+340% vs. 2025)",
+  // Shell comments summarize fictional results without imitating JSON output.
+  const DISCOVERY_LINES = [
+    '$ whatsapp messages search --query "East Gate"',
+    "# Sunday ride at East Gate",
     "",
-    "» when did I last hear from Mom?",
-    "  SELECT MAX(timestamp) FROM messages",
-    "  WHERE chat_jid = ? AND is_from_me = 0;",
-    '  3 days ago, 21:14 — "sounds good, see you sunday"',
+    "$ whatsapp events list",
+    "# Sunday ride · East Gate",
+    "# Starts 2027-01-10 09:00 +01:00",
+    "# Not canceled",
+    "# RSVPs unavailable",
     "",
-    "» any media I haven't backed up locally?",
-    "  SELECT COUNT(*) FROM messages",
-    "  WHERE media_type != '' AND local_path IS NULL;",
-    "  212 messages reference media not yet downloaded.",
-    "  Fetch each with whatsapp media download --message-id ID.",
+    "$ whatsapp polls list",
+    "# Which route should we take?",
+    "# River path (6 votes)",
+    "# Hill loop (3 votes)",
   ];
 
-  const TRANSCRIPTS = { sync: SYNC_LINES, agent: AGENT_LINES };
-  const typed = { sync: false, agent: false };
+  const TRANSCRIPTS = { sync: SYNC_LINES, discovery: DISCOVERY_LINES };
+  const typed = { sync: false, discovery: false };
 
   /* ---------- Typewriter ---------- */
 

@@ -37,7 +37,9 @@ npm test --prefix tests/website
 ```
 
 Playwright serves local files at the production URL inside the browser test.
-The tests run offline and leave the system clipboard untouched.
+The tests run offline and leave the system clipboard untouched. Set
+`WEBSITE_SCREENSHOTS` to an absolute directory path to save full-page captures
+at 320, 390 and 1280 pixels with the events and polls tab open.
 
 ## Editing
 
@@ -45,12 +47,9 @@ The tests run offline and leave the system clipboard untouched.
   for changed assets before publishing. Keep the font preload and CSS URLs identical.
 - **Copy and command reference** — keep it in sync with `../README.md`.
   If a flag or command changes there, update the table in `index.html`.
-- **Terminal transcripts** (`demo.js`) — both are scripted replays, not a
-  live WhatsApp connection: `SYNC_LINES` is whatsapp-cli's real documented
-  `sync` progress output; `AGENT_LINES` is an illustrative sample session for
-  a companion script, not a shipped `whatsapp-cli` subcommand. Keep both
-  clearly labelled as illustrative if you change them — don't present sample
-  data as a real backup.
+- **Terminal transcripts** (`demo.js`) — `SYNC_LINES` shows sample sync progress.
+  `DISCOVERY_LINES` uses shell comments to summarize fictional results from
+  local search, event and poll commands. Keep the illustrative caption visible.
 - **Design tokens** — all colour and font values live in `tokens.css`. Don't
   add inline colours or fonts in `style.css` or `index.html`.
 
