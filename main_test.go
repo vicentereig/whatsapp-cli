@@ -28,6 +28,9 @@ func TestInstalledCommands(t *testing.T) {
 			help, err := exec.Command(path, "--help").CombinedOutput()
 			require.NoError(t, err)
 			require.Contains(t, string(help), "Usage:\n  whatsapp <command>")
+			require.Contains(t, string(help), "events list")
+			require.Contains(t, string(help), "polls list")
+			t.Run("WA7Discovery", func(t *testing.T) { testDiscovery(t, path) })
 		})
 	}
 }
